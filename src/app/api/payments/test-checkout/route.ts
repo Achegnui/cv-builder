@@ -1,20 +1,35 @@
 import { NextResponse } from "next/server";
 import { getTransactionByTxRef, fulfillTransaction } from "@/lib/payments";
+import { isProductionEnv } from "@/lib/config/production-guard";
+
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 export async function GET(req: Request) {
+  if (isProductionEnv()) {
+    return new Response("Not found", { status: 404 });
+  }
+
   const url = new URL(req.url);
   const txRef = url.searchParams.get("tx_ref");
-  const amount = url.searchParams.get("amount") || "2.99";
-  const currency = url.searchParams.get("currency") || "USD";
+  const amount = escapeHtml(url.searchParams.get("amount") || "2.99");
+  const currency = escapeHtml(url.searchParams.get("currency") || "USD");
 
   if (!txRef) {
     return new Response("Missing tx_ref parameter", { status: 400 });
   }
 
-  const transaction = getTransactionByTxRef(txRef);
+  const transaction = await getTransactionByTxRef(txRef);
   if (!transaction) {
-    return new Response(`Transaction ${txRef} not found`, { status: 404 });
+    return new Response(`Transaction ${escapeHtml(txRef)} not found`, { status: 404 });
   }
+  const safeTxRef = escapeHtml(txRef);
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -30,7 +45,7 @@ export async function GET(req: Request) {
       <div class="text-xs uppercase tracking-wider font-bold mb-1 opacity-90">Flutterwave Sandbox (Test Mode)</div>
       <h1 class="text-2xl font-black">CV Builder Clean Pass</h1>
       <div class="text-3xl font-bold mt-2">${currency} ${amount}</div>
-      <div class="text-xs opacity-90 mt-1">Ref: ${txRef}</div>
+      <div class="text-xs opacity-90 mt-1">Ref: ${safeTxRef}</div>
     </div>
 
     <div class="p-6 space-y-4">
@@ -39,7 +54,7 @@ export async function GET(req: Request) {
       </p>
 
       <form method="POST" action="/api/payments/test-checkout" class="space-y-3">
-        <input type="hidden" name="tx_ref" value="${txRef}" />
+        <input type="hidden" name="tx_ref" value="${safeTxRef}" />
 
         <button type="submit" name="method" value="card"
           class="w-full py-3 px-4 bg-neutral-900 hover:bg-neutral-800 text-white font-semibold text-sm rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2">
@@ -68,6 +83,10 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (isProductionEnv()) {
+    return new Response("Not found", { status: 404 });
+  }
+
   const formData = await req.formData();
   const txRef = formData.get("tx_ref") as string;
   const method = (formData.get("method") as string) === "mobilemoney" ? "mobilemoney" : "card";
@@ -76,13 +95,13 @@ export async function POST(req: Request) {
     return new Response("Missing tx_ref", { status: 400 });
   }
 
-  const transaction = getTransactionByTxRef(txRef);
+  const transaction = await getTransactionByTxRef(txRef);
   if (!transaction) {
     return new Response("Transaction not found", { status: 404 });
   }
 
   // Fulfill test transaction idempotently
-  fulfillTransaction({
+  await fulfillTransaction({
     txRef,
     flwRef: `FLW_SIM_${Date.now()}`,
     paymentMethod: method,

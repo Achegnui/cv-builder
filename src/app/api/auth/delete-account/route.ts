@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/supabase/server-auth";
 import { deleteUserAccountAndData, AUTH_COOKIE_NAME } from "@/lib/supabase/store";
+import { enforceSameOrigin, getAuthCookieClearOptions } from "@/lib/security/origin-guard";
 
 export async function POST(req: Request) {
+  const csrfError = enforceSameOrigin(req);
+  if (csrfError) return csrfError;
+
   const auth = await authenticateRequest(req);
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -17,7 +21,7 @@ export async function POST(req: Request) {
       message: "Your account and all associated CV data have been permanently deleted.",
     });
 
-    response.cookies.delete(AUTH_COOKIE_NAME);
+    response.cookies.set(AUTH_COOKIE_NAME, "", getAuthCookieClearOptions());
     return response;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to delete account";

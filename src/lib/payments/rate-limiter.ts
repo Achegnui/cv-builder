@@ -1,3 +1,10 @@
+import {
+  isProductionEnv,
+  isValidConfiguredSecret,
+  assertProductionSupabaseConfig,
+  assertNotProductionInMemoryFallback,
+} from "@/lib/config/production-guard";
+
 interface RateLimitEntry {
   timestamps: number[];
 }
@@ -8,27 +15,24 @@ const rateLimitMap: Map<string, RateLimitEntry> = new Map();
  * Resets the in-memory rate limiter (useful for test isolation)
  */
 export function resetRateLimiter(): void {
+  assertNotProductionInMemoryFallback("Rate Limiter Reset");
   rateLimitMap.clear();
 }
 
 /**
- * Sliding window rate limiter.
- * @param key Unique key for the actor (e.g. `userId:checkout` or `ip:export`)
- * @param maxRequests Maximum allowed requests in the time window
- * @param windowSeconds Duration of the window in seconds
+ * Synchronous in-memory sliding window rate limiter (non-production tests/dev only).
  */
 export function checkRateLimit(
   key: string,
   maxRequests = 10,
   windowSeconds = 60
 ): { allowed: boolean; remaining: number; resetInSeconds: number } {
+  assertNotProductionInMemoryFallback("In-Memory Payment Rate Limiter");
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
   const cutoff = now - windowMs;
 
   const entry = rateLimitMap.get(key) || { timestamps: [] };
-
-  // Filter timestamps within current window
   const recent = entry.timestamps.filter((ts) => ts > cutoff);
 
   if (recent.length >= maxRequests) {
@@ -52,7 +56,60 @@ export function checkRateLimit(
 }
 
 /**
- * Validates request payload size using Content-Length header or cloned buffer.
+ * Persistent database-backed rate limiter for production API routes.
+ * Uses PostgreSQL `check_and_increment_rate_limit` RPC when Supabase is configured
+ * (mandatory when NODE_ENV === "production").
+ */
+export async function checkPersistentPaymentRateLimit(
+  key: string,
+  maxRequests = 10,
+  windowSeconds = 60
+): Promise<{ allowed: boolean; remaining: number; resetInSeconds: number }> {
+  let db: { url: string; serviceRoleKey: string } | null = null;
+  if (isProductionEnv()) {
+    const cfg = assertProductionSupabaseConfig();
+    db = { url: cfg.url, serviceRoleKey: cfg.serviceRoleKey };
+  } else {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (isValidConfiguredSecret(url) && isValidConfiguredSecret(serviceRoleKey)) {
+      db = { url, serviceRoleKey };
+    }
+  }
+
+  if (db) {
+    const res = await fetch(`${db.url}/rest/v1/rpc/check_and_increment_rate_limit`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: db.serviceRoleKey,
+        Authorization: `Bearer ${db.serviceRoleKey}`,
+      },
+      body: JSON.stringify({
+        p_key: key,
+        p_max_requests: maxRequests,
+        p_window_ms: windowSeconds * 1000,
+        p_now_ms: Date.now(),
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error("Rate limiter database RPC failed.");
+    }
+
+    const result = await res.json();
+    return {
+      allowed: Boolean(result.allowed),
+      remaining: Number(result.remaining ?? 0),
+      resetInSeconds: Math.max(1, Math.ceil(Number(result.reset_ms ?? 60000) / 1000)),
+    };
+  }
+
+  return checkRateLimit(key, maxRequests, windowSeconds);
+}
+
+/**
+ * Validates request payload size using Content-Length header.
  * Default maximum size: 2 MB (2 * 1024 * 1024 bytes).
  */
 export function isRequestSizeWithinLimit(

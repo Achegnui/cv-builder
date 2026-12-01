@@ -7,8 +7,8 @@ This file is the memory of the project. Any new chat (or agent) reads it and con
 ### 1. Snapshot
 - Project: CV Builder (see MASTER-PLAN.md)
 - Track: antigravity
-- Date of last update: 2026-11-24
-- Current phase: 8c (Phase 8 complete)
+- Date of last update: 2026-12-01
+- Current phase: 8 (Production Hardening complete)
 - Phase status: done
 
 ### 2. Completed
@@ -23,6 +23,7 @@ This file is the memory of the project. Any new chat (or agent) reads it and con
 - [x] Phase 8a: Accounts and storage (Supabase, multi-version CVs, RLS isolation, delete all data)
 - [x] Phase 8b: Payments (Flutterwave, watermarks, webhook verification, idempotency, receipts)
 - [x] Phase 8c: Privacy, EU consent notice, Terms of Service draft, zero-log verification
+- [x] Phase 8 Production Hardening: fail-fast production guards, Postgres payments/rate-limits/atomic RPCs, webhook amount/currency/user checks, full RLS + live verification script, client-bundle secret check, CSRF & cookie flags, privacy claim audit
 - [ ] Phase 9: Bilingual, scholarship mode, launch
 
 Notes on what is done inside the current phase:
@@ -31,7 +32,12 @@ Notes on what is done inside the current phase:
 - Built accessible `EUConsentBanner` informing users of strictly necessary local storage with `localStorage` persistence (`cv_builder_cookie_consent`).
 - Built global `Footer` linking to builder, privacy policy, and terms of service across all pages.
 - Highlighted explicit legal review badges (`[LEGAL REVIEW NEEDED]` and `[FLUTTERWAVE COMPLIANCE NOTE]`) for GDPR cross-border transfers, EU statutory withdrawal waivers, and Flutterwave merchant requirements.
-- Sanitized server export route logs and created automated canary audit suite in `src/tests/privacy-audit.test.ts` (7 tests) proving zero CV content or AI inputs are logged across all server endpoints. All 136 tests passing across 13 test suites.
+- Added production fail-fast guards (`src/lib/config/production-guard.ts`) so missing Supabase, Flutterwave, or AI env vars throw clear errors when `NODE_ENV=production`, and in-memory stores, mock AI, and `/api/payments/test-checkout` are unreachable in production.
+- Moved payments, entitlements, receipts, and rate limits into PostgreSQL (`user_entitlements`, `payment_transactions` with `UNIQUE(tx_ref)`, `payment_receipts`, `rate_limits`) with atomic RPCs (`fulfill_payment_transaction`, `consume_export_credit`, `check_and_increment_rate_limit`) and full `cv_versions` RLS (`SELECT`/`INSERT`/`UPDATE`/`DELETE`).
+- Hardened `/api/payments/webhook` to verify `verified.txRef`, `verified.currency`, and `verified.amount >= expectedAmount` against `PRICING_PLANS`, and tie fulfillment strictly to `pendingTx.userId`.
+- Added CSRF origin checking (`src/lib/security/origin-guard.ts`) on all mutating routes and standardized `httpOnly`, `sameSite: "lax"`, `secure` (in production) cookie options.
+- Added `scripts/check-bundle-secrets.mjs` (`npm run build:verify`) and `scripts/test-supabase-rls.mjs` for live Supabase RLS/RPC verification.
+- Corrected `/privacy` page wording on Job Tailoring (runs locally on server, not via Claude API) and verified all 147 tests across 14 suites + Next.js build.
 
 ### 3. Decisions (keep each to one line, with the reason)
 | Decision | Reason |
@@ -52,7 +58,7 @@ Notes on what is done inside the current phase:
 ### 4. Environment
 - Node version: v22.19.0
 - Package manager: npm (10.8.2)
-- Scripts: `npm run dev`, `npm run test`, `npm run build`, `npm run lint`
+- Scripts: `npm run dev`, `npm run test`, `npm run build`, `npm run build:verify`, `npm run lint`
 - Environment variable NAMES used (no values): `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `FLUTTERWAVE_PUBLIC_KEY`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_ENCRYPTION_KEY`, `FLUTTERWAVE_WEBHOOK_SECRET_HASH`
 - Hosting target: TBD (Phase 9)
 
@@ -88,12 +94,8 @@ src/lib/supabase/                    # Multi-tenant storage with Row Level Secur
 Phase 9: Bilingual (EN/FR), scholarship mode, mobile polish, and launch checklist. Add full French localization, French CV profile notes in region warnings, scholarship-specific CV format/guidance, Coach mode for statements of purpose (outline & review only, no ghostwriting), final 360px mobile audit, and deployment preparation.
 
 ### 9. Last session summary
-- Implemented Phase 8c: Privacy page, EU consent notice, Terms of Service draft, and zero-log verification.
-- Built `/privacy` page detailing stored data vs. never-collected data, on-demand AI only, zero model training, retention, and cascade account deletion.
-- Built `/terms` page draft detailing educational scope (no employment guarantee), honest use anti-fraud policy, 100% user IP ownership, and one-time payment rules.
-- Built `EUConsentBanner` and global `Footer` components.
-- Sanitized export error handling and added `src/tests/privacy-audit.test.ts` (7 tests) proving zero logging of CV content or AI inputs across all server endpoints.
-- All 136 tests passing across 13 test suites; verified Next.js production build with 22 static and dynamic routes.
+- Implemented Phase 8 Production Hardening: fail-fast env guards, Postgres-backed payments/credits/receipts/rate-limits with atomic RPCs, webhook amount/currency/user verification, full RLS policies + `scripts/test-supabase-rls.mjs`, `scripts/check-bundle-secrets.mjs` (`npm run build:verify`), CSRF origin guards + standardized cookie flags, and `/privacy` factual claim audit.
+- All 147 tests passing across 14 test suites (`src/tests/production-hardening.test.ts` added with 11 tests); `npm run build:verify` passed with 0 secrets in 41 client bundle files.
 
 ### 10. Scorecard notes for this track
 - Time spent this phase: ~0.75 hours

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateRequest } from "@/lib/supabase/server-auth";
+import { enforceSameOrigin } from "@/lib/security/origin-guard";
 import {
-  checkRateLimit,
+  checkPersistentPaymentRateLimit,
   isRequestSizeWithinLimit,
   createPendingTransaction,
   createFlutterwaveCheckout,
@@ -17,6 +18,9 @@ const CheckoutSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const csrfError = enforceSameOrigin(req);
+  if (csrfError) return csrfError;
+
   // 1. Enforce payload size limit (max 2 MB)
   if (!isRequestSizeWithinLimit(req)) {
     return NextResponse.json({ error: "Request payload exceeds size limit" }, { status: 413 });
@@ -33,7 +37,7 @@ export async function POST(req: Request) {
 
   // 3. Enforce Rate Limiting (max 5 checkout attempts per minute per user)
   const rateLimitKey = `user:${auth.user.id}:checkout`;
-  const rateCheck = checkRateLimit(rateLimitKey, 5, 60);
+  const rateCheck = await checkPersistentPaymentRateLimit(rateLimitKey, 5, 60);
   if (!rateCheck.allowed) {
     return NextResponse.json(
       {
@@ -64,7 +68,7 @@ export async function POST(req: Request) {
     const { plan, amount, formattedPrice } = getPlanWithPrice(planType, currency);
 
     // 4. Create pending transaction on the server
-    const transaction = createPendingTransaction({
+    const transaction = await createPendingTransaction({
       userId: auth.user.id,
       customerEmail: auth.user.email,
       planType,

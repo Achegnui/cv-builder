@@ -6,10 +6,11 @@ import { DEFAULT_STYLE_CONFIG, type StyleConfig } from "@/lib/templates";
 import { getRegionProfile, type RegionProfileId, type UserRegionOverrides } from "@/lib/regions";
 import { runCVDoctor, getBlockingIssues } from "@/lib/validation";
 import { authenticateRequest } from "@/lib/supabase/server-auth";
+import { enforceSameOrigin } from "@/lib/security/origin-guard";
 import {
   hasCleanExportAccess,
   consumeExportCredit,
-  checkRateLimit,
+  checkPersistentPaymentRateLimit,
   isRequestSizeWithinLimit,
 } from "@/lib/payments";
 
@@ -50,6 +51,9 @@ const ExportRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const csrfError = enforceSameOrigin(request);
+  if (csrfError) return csrfError;
+
   // 1. Enforce payload size limit (max 2 MB)
   if (!isRequestSizeWithinLimit(request)) {
     return NextResponse.json({ error: "Request payload exceeds size limit" }, { status: 413 });
@@ -58,7 +62,7 @@ export async function POST(request: Request) {
   // 2. Identify user and enforce rate limiting
   const auth = await authenticateRequest(request);
   const rateLimitKey = auth ? `user:${auth.user.id}:docx` : "anon:docx";
-  const rateCheck = checkRateLimit(rateLimitKey, 30, 60);
+  const rateCheck = await checkPersistentPaymentRateLimit(rateLimitKey, 30, 60);
 
   if (!rateCheck.allowed) {
     return NextResponse.json(
@@ -76,10 +80,12 @@ export async function POST(request: Request) {
   // 3. Determine clean watermark-free export entitlement on the server
   // Never trust the client browser for payment or entitlement status
   let hasWatermark = true;
-  if (auth && hasCleanExportAccess(auth.user.id)) {
-    // User has a paid pass: consume 1 credit (or maintain lifetime)
-    consumeExportCredit(auth.user.id);
-    hasWatermark = false;
+  if (auth && (await hasCleanExportAccess(auth.user.id))) {
+    // User has a paid pass: atomically consume 1 credit (or maintain lifetime)
+    const consumed = await consumeExportCredit(auth.user.id);
+    if (consumed) {
+      hasWatermark = false;
+    }
   }
 
   try {

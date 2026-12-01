@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateRequest } from "@/lib/supabase/server-auth";
 import { getCVVersion, updateCVVersion, deleteCVVersion } from "@/lib/supabase/store";
+import { enforceSameOrigin } from "@/lib/security/origin-guard";
 import { CVDataSchema } from "@/lib/schema";
 import { VaultFactSchema } from "@/lib/vault";
 
@@ -33,6 +34,9 @@ export async function GET(req: Request, { params }: RouteParams) {
 }
 
 export async function PUT(req: Request, { params }: RouteParams) {
+  const csrfError = enforceSameOrigin(req);
+  if (csrfError) return csrfError;
+
   const auth = await authenticateRequest(req);
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -66,6 +70,9 @@ export async function PUT(req: Request, { params }: RouteParams) {
 }
 
 export async function DELETE(req: Request, { params }: RouteParams) {
+  const csrfError = enforceSameOrigin(req);
+  if (csrfError) return csrfError;
+
   const auth = await authenticateRequest(req);
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

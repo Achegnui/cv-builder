@@ -5,6 +5,8 @@ import {
   verifyTransactionWithFlutterwave,
   fulfillTransaction,
   getTransactionByTxRef,
+  getPlanWithPrice,
+  type Currency,
   type PaymentMethod,
 } from "@/lib/payments";
 
@@ -29,14 +31,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid webhook payload structure" }, { status: 400 });
     }
 
-    const { id, tx_ref, flw_ref, status, amount, currency, payment_type } = payload.data;
+    const { id, tx_ref, flw_ref, amount, currency, payment_type } = payload.data;
 
     if (!tx_ref) {
       return NextResponse.json({ error: "Missing tx_ref in webhook event" }, { status: 400 });
     }
 
-    // 3. Check existing transaction in database
-    const pendingTx = getTransactionByTxRef(tx_ref);
+    // 3. Look up existing pending transaction in database (ties tx_ref to pendingTx.userId)
+    const pendingTx = await getTransactionByTxRef(tx_ref);
     if (!pendingTx) {
       return NextResponse.json(
         { error: `Transaction with reference "${tx_ref}" does not exist.` },
@@ -45,11 +47,34 @@ export async function POST(req: Request) {
     }
 
     // 4. Server-Side independent verification with Flutterwave API
-    // Never trust webhook body alone without querying the payment gateway
-    const verified = await verifyTransactionWithFlutterwave(id || tx_ref);
+    // Never trust webhook body alone without querying the payment gateway.
+    // (expectedForTestMode is ignored in production when live Flutterwave API is active.)
+    const verified = await verifyTransactionWithFlutterwave(id || tx_ref, {
+      txRef: tx_ref,
+      amount: Number(amount ?? pendingTx.amount),
+      currency: ((currency as string) || pendingTx.currency) as Currency,
+    });
     if (!verified.verified || verified.status !== "successful") {
       return NextResponse.json(
         { error: "Transaction verification with Flutterwave API was not successful." },
+        { status: 400 }
+      );
+    }
+
+    // 5. Compare verified tx_ref, amount & currency against the server-side price list and pending transaction
+    const { amount: expectedAmount } = getPlanWithPrice(pendingTx.planType, pendingTx.currency);
+    const verifiedCurrency = (verified.currency || "").toUpperCase();
+    const expectedCurrency = pendingTx.currency.toUpperCase();
+
+    if (
+      verified.txRef !== pendingTx.txRef ||
+      verifiedCurrency !== expectedCurrency ||
+      verified.amount < expectedAmount
+    ) {
+      return NextResponse.json(
+        {
+          error: `Payment amount or currency mismatch. Expected ${expectedCurrency} ${expectedAmount}, got ${verifiedCurrency} ${verified.amount}.`,
+        },
         { status: 400 }
       );
     }
@@ -62,14 +87,14 @@ export async function POST(req: Request) {
       method = "mobilemoney";
     }
 
-    // 5. Idempotent fulfillment: updates user entitlement and generates receipt
+    // 6. Idempotent fulfillment: updates user entitlement (for pendingTx.userId) and generates receipt
     // If already processed, it safely returns without double-granting access
-    const fulfillment = fulfillTransaction({
+    const fulfillment = await fulfillTransaction({
       txRef: tx_ref,
       flwRef: flw_ref || verified.flwRef,
       paymentMethod: method,
-      amount,
-      currency: currency as any,
+      amount: pendingTx.amount,
+      currency: pendingTx.currency,
     });
 
     return NextResponse.json({

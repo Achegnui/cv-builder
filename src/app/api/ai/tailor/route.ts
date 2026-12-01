@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit } from "@/lib/ai/rate-limiter";
+import { checkPersistentAIRateLimit } from "@/lib/ai/rate-limiter";
+import { enforceSameOrigin } from "@/lib/security/origin-guard";
 import {
   extractJobRequirements,
   matchRequirements,
@@ -36,6 +37,9 @@ const TailorRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const csrfError = enforceSameOrigin(request);
+  if (csrfError) return csrfError;
+
   try {
     // 1. Sliding window rate limit
     const ip =
@@ -43,7 +47,7 @@ export async function POST(request: Request) {
       request.headers.get("x-real-ip") ||
       "anonymous-tailor-client";
 
-    const rateLimit = checkRateLimit(ip, 20, 60000);
+    const rateLimit = await checkPersistentAIRateLimit(ip, 20, 60000);
     if (!rateLimit.allowed) {
       return NextResponse.json(
         {

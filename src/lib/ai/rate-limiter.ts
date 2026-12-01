@@ -1,6 +1,13 @@
+import {
+  isProductionEnv,
+  isValidConfiguredSecret,
+  assertProductionSupabaseConfig,
+  assertNotProductionInMemoryFallback,
+} from "@/lib/config/production-guard";
+
 /**
- * In-memory sliding window rate limiter for AI endpoints.
- * Protects against API quota exhaustion and accidental request loops.
+ * Sliding window rate limiter for AI endpoints.
+ * Uses PostgreSQL `rate_limits` table in production, and in-memory Map in local dev/tests.
  */
 
 interface RateLimitRecord {
@@ -9,7 +16,7 @@ interface RateLimitRecord {
 
 const rateLimitStore = new Map<string, RateLimitRecord>();
 
-// Periodic cleanup of stale rate-limit entries every 5 minutes
+// Periodic cleanup of stale rate-limit entries every 5 minutes (dev/test)
 if (typeof setInterval !== "undefined") {
   setInterval(() => {
     const now = Date.now();
@@ -22,11 +29,15 @@ if (typeof setInterval !== "undefined") {
   }, 300000);
 }
 
+/**
+ * Synchronous in-memory limiter (non-production local/tests only).
+ */
 export function checkRateLimit(
   identifier: string,
   maxRequests = 20,
   windowMs = 60000
 ): { allowed: boolean; remaining: number; resetMs: number } {
+  assertNotProductionInMemoryFallback("In-Memory AI Rate Limiter");
   const now = Date.now();
   let record = rateLimitStore.get(identifier);
 
@@ -35,7 +46,6 @@ export function checkRateLimit(
     rateLimitStore.set(identifier, record);
   }
 
-  // Filter timestamps within the current sliding window
   record.timestamps = record.timestamps.filter((ts) => now - ts < windowMs);
 
   if (record.timestamps.length >= maxRequests) {
@@ -56,6 +66,58 @@ export function checkRateLimit(
   };
 }
 
+/**
+ * Persistent database-backed AI rate limiter for API routes.
+ */
+export async function checkPersistentAIRateLimit(
+  identifier: string,
+  maxRequests = 20,
+  windowMs = 60000
+): Promise<{ allowed: boolean; remaining: number; resetMs: number }> {
+  let db: { url: string; serviceRoleKey: string } | null = null;
+  if (isProductionEnv()) {
+    const cfg = assertProductionSupabaseConfig();
+    db = { url: cfg.url, serviceRoleKey: cfg.serviceRoleKey };
+  } else {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (isValidConfiguredSecret(url) && isValidConfiguredSecret(serviceRoleKey)) {
+      db = { url, serviceRoleKey };
+    }
+  }
+
+  if (db) {
+    const res = await fetch(`${db.url}/rest/v1/rpc/check_and_increment_rate_limit`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: db.serviceRoleKey,
+        Authorization: `Bearer ${db.serviceRoleKey}`,
+      },
+      body: JSON.stringify({
+        p_key: `ai:${identifier}`,
+        p_max_requests: maxRequests,
+        p_window_ms: windowMs,
+        p_now_ms: Date.now(),
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error("AI rate limiter database RPC failed.");
+    }
+
+    const result = await res.json();
+    return {
+      allowed: Boolean(result.allowed),
+      remaining: Number(result.remaining ?? 0),
+      resetMs: Number(result.reset_ms ?? windowMs),
+    };
+  }
+
+  return checkRateLimit(identifier, maxRequests, windowMs);
+}
+
 export function resetRateLimits(): void {
+  assertNotProductionInMemoryFallback("AI Rate Limiter Reset");
   rateLimitStore.clear();
 }

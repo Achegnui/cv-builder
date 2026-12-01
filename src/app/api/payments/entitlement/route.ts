@@ -13,8 +13,8 @@ export async function GET(req: Request) {
     });
   }
 
-  const entitlement = getUserEntitlement(auth.user.id);
-  const cleanAccess = hasCleanExportAccess(auth.user.id);
+  const entitlement = await getUserEntitlement(auth.user.id);
+  const cleanAccess = await hasCleanExportAccess(auth.user.id);
 
   return NextResponse.json({
     authenticated: true,

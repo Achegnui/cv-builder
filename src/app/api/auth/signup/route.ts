@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { signUpUser, AUTH_COOKIE_NAME } from "@/lib/supabase/store";
+import { enforceSameOrigin, getAuthCookieOptions } from "@/lib/security/origin-guard";
 
 const SignUpSchema = z.object({
   email: z.string().email("Please provide a valid email address"),
@@ -8,6 +9,9 @@ const SignUpSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const csrfError = enforceSameOrigin(req);
+  if (csrfError) return csrfError;
+
   try {
     const body = await req.json().catch(() => null);
     const parsed = SignUpSchema.safeParse(body);
@@ -29,13 +33,7 @@ export async function POST(req: Request) {
     });
 
     // Set HTTP-only session cookie
-    response.cookies.set(AUTH_COOKIE_NAME, session.token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-    });
+    response.cookies.set(AUTH_COOKIE_NAME, session.token, getAuthCookieOptions());
 
     return response;
   } catch (err: unknown) {

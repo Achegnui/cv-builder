@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { executeAIAction } from "@/lib/ai/claude";
-import { checkRateLimit } from "@/lib/ai/rate-limiter";
+import { checkPersistentAIRateLimit } from "@/lib/ai/rate-limiter";
+import { enforceSameOrigin } from "@/lib/security/origin-guard";
 
 const AIActionSchema = z.object({
   action: z.enum([
@@ -41,6 +42,9 @@ const AIActionSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const csrfError = enforceSameOrigin(request);
+  if (csrfError) return csrfError;
+
   try {
     // 1. Rate limiting by IP or header
     const ip =
@@ -48,7 +52,7 @@ export async function POST(request: Request) {
       request.headers.get("x-real-ip") ||
       "anonymous-client";
 
-    const rateLimit = checkRateLimit(ip, 20, 60000);
+    const rateLimit = await checkPersistentAIRateLimit(ip, 20, 60000);
     if (!rateLimit.allowed) {
       return NextResponse.json(
         {

@@ -117,7 +117,7 @@ export default function PrivacyPage() {
             </h2>
             <div className="space-y-4 text-sm text-neutral-700 leading-relaxed">
               <p>
-                Our AI features (Improve Bullet, Draft Summary, Coach Mode, and Job Tailoring) use the <strong>Anthropic Claude API</strong>. Here is how your data is handled:
+                Our AI-assisted writing features (Improve Bullet, Draft Summary, Group Skills, Explain Warning, and Coach Mode) use the <strong>Anthropic Claude API</strong>. (Job Tailoring &amp; Fit Check run locally on our server using deterministic keyword and Evidence Vault matching, without calling an external AI model.) Here is how your data is handled when you use Claude-powered features:
               </p>
               <ul className="list-disc list-inside space-y-2 text-sm text-neutral-700 pl-2">
                 <li>

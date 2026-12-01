@@ -382,34 +382,32 @@ describe("Phase 6: Production Safety & Environment Configuration", () => {
   });
 
   it("returns clear error in production when ANTHROPIC_API_KEY is missing, refusing mock execution", async () => {
-    // Simulate production environment with no API key
-    // @ts-expect-error mutating NODE_ENV for test
-    process.env.NODE_ENV = "production";
-    delete process.env.ANTHROPIC_API_KEY;
+    try {
+      // Simulate production environment with no API key
+      // @ts-expect-error mutating NODE_ENV for test
+      process.env.NODE_ENV = "production";
+      delete process.env.ANTHROPIC_API_KEY;
 
-    const actionResult = await executeAIAction({
-      action: "improve-bullet",
-      input: "Built web page",
-    });
+      await expect(
+        executeAIAction({
+          action: "improve-bullet",
+          input: "Built web page",
+        })
+      ).rejects.toThrow(/Missing required AI configuration: ANTHROPIC_API_KEY/);
 
-    expect(actionResult.success).toBe(false);
-    expect(actionResult.error).toContain("ANTHROPIC_API_KEY is not configured on the server");
-    expect(actionResult.suggestedOutput).toBeUndefined();
-
-    const coachResult = await executeCoachRequest({
-      mode: "interview",
-      question: "Why do you want this job?",
-    });
-
-    expect(coachResult.success).toBe(false);
-    expect(coachResult.error).toContain("ANTHROPIC_API_KEY is not configured on the server");
-    expect(coachResult.questionResponse).toBeUndefined();
-
-    // Restore
-    // @ts-expect-error restoring NODE_ENV
-    process.env.NODE_ENV = originalEnv;
-    if (originalKey) {
-      process.env.ANTHROPIC_API_KEY = originalKey;
+      await expect(
+        executeCoachRequest({
+          mode: "interview",
+          question: "Why do you want this job?",
+        })
+      ).rejects.toThrow(/Missing required AI configuration: ANTHROPIC_API_KEY/);
+    } finally {
+      // Restore
+      // @ts-expect-error restoring NODE_ENV
+      process.env.NODE_ENV = originalEnv;
+      if (originalKey) {
+        process.env.ANTHROPIC_API_KEY = originalKey;
+      }
     }
   });
 });

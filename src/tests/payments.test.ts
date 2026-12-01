@@ -157,7 +157,7 @@ describe("Phase 8b: Flutterwave Payments, Webhooks, Idempotency & Clean Exports"
 
     it("verifies and fulfills a legitimate webhook payment and updates entitlement", async () => {
       // Create pending transaction in store
-      const pendingTx = createPendingTransaction({
+      const pendingTx = await createPendingTransaction({
         userId,
         customerEmail: userEmail,
         planType: "per_export",
@@ -196,14 +196,14 @@ describe("Phase 8b: Flutterwave Payments, Webhooks, Idempotency & Clean Exports"
       expect(data.receiptId).toBeDefined();
 
       // Check that user now has 1 export credit
-      const entitlement = getUserEntitlement(userId);
+      const entitlement = await getUserEntitlement(userId);
       expect(entitlement.exportCredits).toBe(1);
       expect(entitlement.isLifetime).toBe(false);
     });
 
     it("proves webhook idempotency: repeated/replayed webhooks do NOT grant duplicate access", async () => {
       // User buys 1 single export pass
-      const pendingTx = createPendingTransaction({
+      const pendingTx = await createPendingTransaction({
         userId,
         customerEmail: userEmail,
         planType: "per_export",
@@ -239,7 +239,7 @@ describe("Phase 8b: Flutterwave Payments, Webhooks, Idempotency & Clean Exports"
       expect((await res1.json()).alreadyProcessed).toBe(false);
 
       // Verify entitlement = 1 credit
-      expect(getUserEntitlement(userId).exportCredits).toBe(1);
+      expect((await getUserEntitlement(userId)).exportCredits).toBe(1);
 
       // 2. Replayed webhook with same tx_ref
       const res2 = await handleWebhook(
@@ -257,7 +257,7 @@ describe("Phase 8b: Flutterwave Payments, Webhooks, Idempotency & Clean Exports"
       expect(data2.alreadyProcessed).toBe(true);
 
       // Crucial: Credit MUST still be 1 (never incremented twice!)
-      expect(getUserEntitlement(userId).exportCredits).toBe(1);
+      expect((await getUserEntitlement(userId)).exportCredits).toBe(1);
     });
   });
 
@@ -282,15 +282,15 @@ describe("Phase 8b: Flutterwave Payments, Webhooks, Idempotency & Clean Exports"
 
     it("returns clean watermark-free export for paid user and consumes credit", async () => {
       // 1. Manually fulfill 1 export credit for user
-      const tx = createPendingTransaction({
+      const tx = await createPendingTransaction({
         userId,
         customerEmail: userEmail,
         planType: "per_export",
         amount: 2.99,
         currency: "USD",
       });
-      fulfillTransaction({ txRef: tx.txRef });
-      expect(getUserEntitlement(userId).exportCredits).toBe(1);
+      await fulfillTransaction({ txRef: tx.txRef });
+      expect((await getUserEntitlement(userId)).exportCredits).toBe(1);
 
       // 2. Request Word export with user token
       const res = await handleExportDocx(
@@ -309,7 +309,7 @@ describe("Phase 8b: Flutterwave Payments, Webhooks, Idempotency & Clean Exports"
       expect(res.headers.get("X-CV-Watermarked")).toBe("false");
 
       // 3. Credit was consumed
-      expect(getUserEntitlement(userId).exportCredits).toBe(0);
+      expect((await getUserEntitlement(userId)).exportCredits).toBe(0);
 
       // 4. Subsequent export without credits falls back to watermarked
       const res2 = await handleExportDocx(
@@ -327,15 +327,15 @@ describe("Phase 8b: Flutterwave Payments, Webhooks, Idempotency & Clean Exports"
 
     it("provides unlimited clean exports for lifetime pass holders without consuming credits", async () => {
       // Fulfill lifetime pass
-      const tx = createPendingTransaction({
+      const tx = await createPendingTransaction({
         userId,
         customerEmail: userEmail,
         planType: "lifetime",
         amount: 9.99,
         currency: "USD",
       });
-      fulfillTransaction({ txRef: tx.txRef });
-      expect(getUserEntitlement(userId).isLifetime).toBe(true);
+      await fulfillTransaction({ txRef: tx.txRef });
+      expect((await getUserEntitlement(userId)).isLifetime).toBe(true);
 
       // 2 exports back-to-back
       for (let i = 0; i < 2; i++) {
@@ -353,20 +353,20 @@ describe("Phase 8b: Flutterwave Payments, Webhooks, Idempotency & Clean Exports"
       }
 
       // Still lifetime
-      expect(getUserEntitlement(userId).isLifetime).toBe(true);
+      expect((await getUserEntitlement(userId)).isLifetime).toBe(true);
     });
   });
 
   describe("Receipts Issuance & Privacy Auditing", () => {
     it("generates and retrieves official receipt after successful transaction", async () => {
-      const tx = createPendingTransaction({
+      const tx = await createPendingTransaction({
         userId,
         customerEmail: userEmail,
         planType: "lifetime",
         amount: 9.99,
         currency: "USD",
       });
-      fulfillTransaction({
+      await fulfillTransaction({
         txRef: tx.txRef,
         flwRef: "FLW_REC_100",
         paymentMethod: "card",
@@ -391,10 +391,10 @@ describe("Phase 8b: Flutterwave Payments, Webhooks, Idempotency & Clean Exports"
       expect(receipt.planName).toContain("Lifetime");
     });
 
-    it("never logs CV content in payment routes (privacy rule compliance)", () => {
+    it("never logs CV content in payment routes (privacy rule compliance)", async () => {
       const consoleLogSpy = vi.spyOn(console, "log");
 
-      createPendingTransaction({
+      await createPendingTransaction({
         userId,
         customerEmail: userEmail,
         planType: "per_export",

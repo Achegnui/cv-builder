@@ -6,6 +6,11 @@ import type {
   HonestyGuardConfig,
 } from "./types";
 import { runHonestyGuard, DEFAULT_BANNED_WORDS } from "./guard";
+import {
+  isProductionEnv,
+  assertProductionAIConfig,
+  assertNotProductionInMemoryFallback,
+} from "@/lib/config/production-guard";
 
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 
@@ -215,22 +220,17 @@ Output JSON: { "questions": ["question 1", "question 2"] }`;
       break;
   }
 
+  if (isProductionEnv()) {
+    assertProductionAIConfig();
+  }
+
   try {
     let rawResult = "";
     if (process.env.ANTHROPIC_API_KEY) {
       rawResult = await callClaudeAPI(systemPrompt, userPrompt);
     } else {
-      // In production, never run mocks if API key is missing
-      if (process.env.NODE_ENV === "production") {
-        return {
-          success: false,
-          action: req.action,
-          originalInput: req.input,
-          error:
-            "ANTHROPIC_API_KEY is not configured on the server. AI features are unavailable in production without an active API key.",
-        };
-      }
-      // Mock generator for local development and test runs
+      // Mock generator strictly forbidden in production
+      assertNotProductionInMemoryFallback("Mock AI");
       rawResult = generateMockAIResponse(req.action, req.input);
     }
 
@@ -309,17 +309,13 @@ CRITICAL COACH RULES:
 4. In review mode, you evaluate their draft for clarity, length, risky/unsubstantiated claims, and unanswered parts.
 5. Remind users to check employer AI policies.`;
 
+  if (isProductionEnv()) {
+    assertProductionAIConfig();
+  }
+
   try {
     if (!process.env.ANTHROPIC_API_KEY) {
-      // In production, never run mocks if API key is missing
-      if (process.env.NODE_ENV === "production") {
-        return {
-          success: false,
-          mode: req.mode,
-          error:
-            "ANTHROPIC_API_KEY is not configured on the server. Coach mode is unavailable in production without an active API key.",
-        };
-      }
+      assertNotProductionInMemoryFallback("Mock Coach AI");
       return generateMockCoachResponse(req);
     }
 
@@ -382,6 +378,7 @@ Output JSON: {
  * Mock generator for development without an active API key
  */
 function generateMockAIResponse(action: string, input: string): string {
+  assertNotProductionInMemoryFallback("Mock AI");
   switch (action) {
     case "improve-bullet":
       return JSON.stringify({
@@ -414,6 +411,7 @@ function generateMockAIResponse(action: string, input: string): string {
 }
 
 function generateMockCoachResponse(req: CoachRequest): CoachResponse {
+  assertNotProductionInMemoryFallback("Mock Coach AI");
   if (req.mode === "interview") {
     return {
       success: true,

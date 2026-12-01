@@ -2,6 +2,12 @@ import crypto from "crypto";
 import type { User, Session, CVVersion, CVVersionListItem } from "./types";
 import type { CVData } from "@/lib/schema";
 import type { VaultFact } from "@/lib/vault";
+import {
+  isProductionEnv,
+  isValidConfiguredSecret,
+  assertProductionSupabaseConfig,
+  assertNotProductionInMemoryFallback,
+} from "@/lib/config/production-guard";
 
 export const AUTH_COOKIE_NAME = "cv_builder_auth_session";
 
@@ -44,11 +50,21 @@ function hashPassword(password: string): string {
  * Checks if live Supabase keys are configured
  */
 export function isLiveSupabaseConfigured(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
-    !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder")
+  return (
+    isValidConfiguredSecret(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+    isValidConfiguredSecret(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
   );
+}
+
+/**
+ * In production, Supabase MUST be configured; in-memory fallback is strictly disallowed.
+ */
+function useLiveSupabase(): boolean {
+  if (isProductionEnv()) {
+    assertProductionSupabaseConfig();
+    return true;
+  }
+  return isLiveSupabaseConfigured();
 }
 
 /**
@@ -57,7 +73,7 @@ export function isLiveSupabaseConfigured(): boolean {
 export async function signUpUser(email: string, password: string): Promise<{ user: User; session: Session }> {
   const normalizedEmail = email.toLowerCase().trim();
 
-  if (isLiveSupabaseConfigured()) {
+  if (useLiveSupabase()) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
@@ -89,6 +105,7 @@ export async function signUpUser(email: string, password: string): Promise<{ use
     return { user, session };
   }
 
+  assertNotProductionInMemoryFallback("Supabase Auth");
   // In-memory provider (Dev / Tests)
   for (const existing of inMemoryUsers.values()) {
     if (existing.email === normalizedEmail) {
@@ -128,7 +145,7 @@ export async function signUpUser(email: string, password: string): Promise<{ use
 export async function loginUser(email: string, password: string): Promise<{ user: User; session: Session }> {
   const normalizedEmail = email.toLowerCase().trim();
 
-  if (isLiveSupabaseConfigured()) {
+  if (useLiveSupabase()) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
@@ -160,6 +177,7 @@ export async function loginUser(email: string, password: string): Promise<{ user
     return { user, session };
   }
 
+  assertNotProductionInMemoryFallback("Supabase Auth");
   // In-memory provider
   let foundUser: InternalUserRecord | undefined;
   for (const u of inMemoryUsers.values()) {
@@ -195,7 +213,7 @@ export async function loginUser(email: string, password: string): Promise<{ user
 export async function getSessionUser(token: string): Promise<User | null> {
   if (!token) return null;
 
-  if (isLiveSupabaseConfigured()) {
+  if (useLiveSupabase()) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
@@ -215,6 +233,7 @@ export async function getSessionUser(token: string): Promise<User | null> {
     };
   }
 
+  assertNotProductionInMemoryFallback("Supabase Session");
   const sessionRec = inMemorySessions.get(token);
   if (!sessionRec) return null;
   if (Date.now() > sessionRec.expiresAt) {
@@ -238,7 +257,7 @@ export async function getSessionUser(token: string): Promise<User | null> {
 export async function logoutSession(token: string): Promise<void> {
   if (!token) return;
 
-  if (isLiveSupabaseConfigured()) {
+  if (useLiveSupabase()) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
@@ -252,19 +271,21 @@ export async function logoutSession(token: string): Promise<void> {
     return;
   }
 
+  assertNotProductionInMemoryFallback("Supabase Session");
   inMemorySessions.delete(token);
 }
 
 /**
- * Delete account and all data (Cascade delete)
+ * Delete account and all data (Cascade delete + scrub billing PII)
  */
 export async function deleteUserAccountAndData(userId: string, token: string): Promise<void> {
-  if (isLiveSupabaseConfigured()) {
+  if (useLiveSupabase()) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    const encodedUserId = encodeURIComponent(userId);
 
     // 1. Delete all CV versions belonging to this user
-    await fetch(`${url}/rest/v1/cv_versions?user_id=eq.${userId}`, {
+    await fetch(`${url}/rest/v1/cv_versions?user_id=eq.${encodedUserId}`, {
       method: "DELETE",
       headers: {
         apikey: serviceKey,
@@ -272,19 +293,45 @@ export async function deleteUserAccountAndData(userId: string, token: string): P
       },
     });
 
-    // 2. Delete user auth account
+    // 2. Scrub personal email PII from accounting records while keeping tax references intact
     if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      await fetch(`${url}/auth/v1/admin/users/${userId}`, {
+      const redactedEmail = "deleted-account@redacted.invalid";
+      await fetch(`${url}/rest/v1/payment_transactions?user_id=eq.${encodedUserId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+        },
+        body: JSON.stringify({ customer_email: redactedEmail }),
+      }).catch(() => {});
+
+      await fetch(`${url}/rest/v1/payment_receipts?user_id=eq.${encodedUserId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+        },
+        body: JSON.stringify({ customer_email: redactedEmail }),
+      }).catch(() => {});
+
+      // 3. Delete user auth account (cascades user_entitlements, sets NULL on billing user_id)
+      const adminRes = await fetch(`${url}/auth/v1/admin/users/${encodedUserId}`, {
         method: "DELETE",
         headers: {
           apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
           Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
         },
       });
+      if (!adminRes.ok) {
+        throw new Error("Failed to permanently remove auth account from Supabase");
+      }
     }
     return;
   }
 
+  assertNotProductionInMemoryFallback("Supabase Account Deletion");
   // In-memory provider: Cascade delete
   // 1. Remove all CV versions owned by user
   for (const [id, cv] of inMemoryCVVersions.entries()) {
@@ -312,7 +359,7 @@ export async function deleteUserAccountAndData(userId: string, token: string): P
  * Lists all CV versions belonging to the authenticated user
  */
 export async function listUserCVVersions(userId: string, token: string): Promise<CVVersionListItem[]> {
-  if (isLiveSupabaseConfigured()) {
+  if (useLiveSupabase()) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
@@ -335,6 +382,7 @@ export async function listUserCVVersions(userId: string, token: string): Promise
     }));
   }
 
+  assertNotProductionInMemoryFallback("Supabase CV Versions");
   // In-memory provider: Strict user_id check
   const results: CVVersionListItem[] = [];
   for (const item of inMemoryCVVersions.values()) {
@@ -365,7 +413,7 @@ export async function createCVVersion(
   const versionId = crypto.randomUUID();
   const now = new Date().toISOString();
 
-  if (isLiveSupabaseConfigured()) {
+  if (useLiveSupabase()) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
@@ -405,6 +453,7 @@ export async function createCVVersion(
     };
   }
 
+  assertNotProductionInMemoryFallback("Supabase CV Versions");
   const newVersion: CVVersion = {
     id: versionId,
     userId,
@@ -423,11 +472,11 @@ export async function createCVVersion(
  * Retrieves a CV version by ID, strictly verifying ownership (RLS)
  */
 export async function getCVVersion(userId: string, token: string, versionId: string): Promise<CVVersion | null> {
-  if (isLiveSupabaseConfigured()) {
+  if (useLiveSupabase()) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
-    const res = await fetch(`${url}/rest/v1/cv_versions?id=eq.${versionId}&select=*`, {
+    const res = await fetch(`${url}/rest/v1/cv_versions?id=eq.${encodeURIComponent(versionId)}&select=*`, {
       headers: {
         apikey: key,
         Authorization: `Bearer ${token}`,
@@ -453,6 +502,7 @@ export async function getCVVersion(userId: string, token: string, versionId: str
     };
   }
 
+  assertNotProductionInMemoryFallback("Supabase CV Versions");
   const existing = inMemoryCVVersions.get(versionId);
   if (!existing) return null;
 
@@ -475,7 +525,7 @@ export async function updateCVVersion(
   cvData?: CVData,
   vaultData?: VaultFact[]
 ): Promise<CVVersion | null> {
-  if (isLiveSupabaseConfigured()) {
+  if (useLiveSupabase()) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
@@ -486,16 +536,19 @@ export async function updateCVVersion(
     if (cvData) patchBody.cv_data = cvData;
     if (vaultData) patchBody.vault_data = vaultData;
 
-    const res = await fetch(`${url}/rest/v1/cv_versions?id=eq.${versionId}&user_id=eq.${userId}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: key,
-        Authorization: `Bearer ${token}`,
-        Prefer: "return=representation",
-      },
-      body: JSON.stringify(patchBody),
-    });
+    const res = await fetch(
+      `${url}/rest/v1/cv_versions?id=eq.${encodeURIComponent(versionId)}&user_id=eq.${encodeURIComponent(userId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: key,
+          Authorization: `Bearer ${token}`,
+          Prefer: "return=representation",
+        },
+        body: JSON.stringify(patchBody),
+      }
+    );
 
     if (!res.ok) return null;
     const data = await res.json();
@@ -512,6 +565,7 @@ export async function updateCVVersion(
     };
   }
 
+  assertNotProductionInMemoryFallback("Supabase CV Versions");
   const existing = inMemoryCVVersions.get(versionId);
   if (!existing) return null;
 
@@ -536,21 +590,28 @@ export async function updateCVVersion(
  * Deletes a CV version, strictly enforcing ownership (RLS)
  */
 export async function deleteCVVersion(userId: string, token: string, versionId: string): Promise<boolean> {
-  if (isLiveSupabaseConfigured()) {
+  if (useLiveSupabase()) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
-    const res = await fetch(`${url}/rest/v1/cv_versions?id=eq.${versionId}&user_id=eq.${userId}`, {
-      method: "DELETE",
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${token}`,
-      },
-    });
+    const res = await fetch(
+      `${url}/rest/v1/cv_versions?id=eq.${encodeURIComponent(versionId)}&user_id=eq.${encodeURIComponent(userId)}`,
+      {
+        method: "DELETE",
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${token}`,
+          Prefer: "return=representation",
+        },
+      }
+    );
 
-    return res.ok;
+    if (!res.ok) return false;
+    const deleted = await res.json().catch(() => []);
+    return Array.isArray(deleted) && deleted.length > 0;
   }
 
+  assertNotProductionInMemoryFallback("Supabase CV Versions");
   const existing = inMemoryCVVersions.get(versionId);
   if (!existing) return false;
 

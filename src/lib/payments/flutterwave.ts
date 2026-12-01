@@ -1,42 +1,50 @@
+import crypto from "crypto";
 import type { Currency, PaymentMethod } from "./types";
+import {
+  isProductionEnv,
+  isValidConfiguredSecret,
+  assertProductionFlutterwaveConfig,
+  assertNotProductionInMemoryFallback,
+  TEST_WEBHOOK_HASH_SENTINEL,
+} from "@/lib/config/production-guard";
 
-export const DEFAULT_TEST_WEBHOOK_HASH = "cv_flw_test_secret_hash_2026";
+export const DEFAULT_TEST_WEBHOOK_HASH = TEST_WEBHOOK_HASH_SENTINEL;
 
 /**
  * Validates the cryptographic webhook signature from Flutterwave.
  * Flutterwave sends the secret hash in the `verif-hash` HTTP request header.
+ * In production, a real FLUTTERWAVE_WEBHOOK_SECRET_HASH is strictly required.
  */
 export function verifyWebhookSignature(headerHash: string | null): boolean {
   if (!headerHash) return false;
-  const configuredSecretHash =
-    process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH || DEFAULT_TEST_WEBHOOK_HASH;
 
-  // Constant-time-like comparison
-  if (headerHash.length !== configuredSecretHash.length) {
+  let configuredSecretHash: string;
+  if (isProductionEnv()) {
+    configuredSecretHash = assertProductionFlutterwaveConfig().webhookSecretHash;
+  } else {
+    configuredSecretHash =
+      process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH || DEFAULT_TEST_WEBHOOK_HASH;
+  }
+
+  const headerBuf = Buffer.from(headerHash, "utf8");
+  const secretBuf = Buffer.from(configuredSecretHash, "utf8");
+  if (headerBuf.length !== secretBuf.length) {
     return false;
   }
 
-  let mismatch = 0;
-  for (let i = 0; i < headerHash.length; i++) {
-    mismatch |= headerHash.charCodeAt(i) ^ configuredSecretHash.charCodeAt(i);
-  }
-
-  return mismatch === 0;
+  return crypto.timingSafeEqual(headerBuf, secretBuf);
 }
 
 /**
  * Checks whether live Flutterwave API keys are configured.
  */
 export function isLiveFlutterwaveConfigured(): boolean {
-  return Boolean(
-    process.env.FLUTTERWAVE_SECRET_KEY &&
-    !process.env.FLUTTERWAVE_SECRET_KEY.includes("placeholder")
-  );
+  return isValidConfiguredSecret(process.env.FLUTTERWAVE_SECRET_KEY);
 }
 
 /**
  * Creates a Flutterwave hosted checkout session on the server.
- * In live mode, calls Flutterwave API. In test/mock mode, generates a test checkout link.
+ * In production, live Flutterwave configuration is mandatory.
  */
 export async function createFlutterwaveCheckout(params: {
   txRef: string;
@@ -47,12 +55,17 @@ export async function createFlutterwaveCheckout(params: {
   title: string;
   description: string;
 }): Promise<{ checkoutUrl: string; flwRef?: string }> {
-  if (isLiveFlutterwaveConfigured()) {
+  const useLive = isProductionEnv()
+    ? Boolean(assertProductionFlutterwaveConfig())
+    : isLiveFlutterwaveConfigured();
+
+  if (useLive) {
+    const secretKey = process.env.FLUTTERWAVE_SECRET_KEY!;
     const res = await fetch("https://api.flutterwave.com/v3/payments", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.FLUTTERWAVE_SECRET_KEY}`,
+        Authorization: `Bearer ${secretKey}`,
       },
       body: JSON.stringify({
         tx_ref: params.txRef,
@@ -66,7 +79,6 @@ export async function createFlutterwaveCheckout(params: {
         customizations: {
           title: params.title,
           description: params.description,
-          logo: "https://cvbuilder.example/icon.png",
         },
       }),
     });
@@ -82,7 +94,8 @@ export async function createFlutterwaveCheckout(params: {
     };
   }
 
-  // Simulated Test Sandbox Checkout link
+  assertNotProductionInMemoryFallback("Flutterwave Checkout");
+  // Simulated Test Sandbox Checkout link (strictly dev/test only)
   const checkoutUrl = `/api/payments/test-checkout?tx_ref=${encodeURIComponent(
     params.txRef
   )}&amount=${params.amount}&currency=${params.currency}`;
@@ -97,7 +110,10 @@ export async function createFlutterwaveCheckout(params: {
  * Queries Flutterwave API directly to verify the status, amount, and currency of a transaction.
  * Never trusts the browser or untrusted webhook payloads alone.
  */
-export async function verifyTransactionWithFlutterwave(transactionId: number | string): Promise<{
+export async function verifyTransactionWithFlutterwave(
+  transactionId: number | string,
+  expectedForTestMode?: { txRef: string; amount: number; currency: Currency }
+): Promise<{
   verified: boolean;
   status: string;
   amount: number;
@@ -106,12 +122,20 @@ export async function verifyTransactionWithFlutterwave(transactionId: number | s
   txRef: string;
   flwRef: string;
 }> {
-  if (isLiveFlutterwaveConfigured()) {
-    const res = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
-      headers: {
-        Authorization: `Bearer ${process.env.FLUTTERWAVE_SECRET_KEY}`,
-      },
-    });
+  const useLive = isProductionEnv()
+    ? Boolean(assertProductionFlutterwaveConfig())
+    : isLiveFlutterwaveConfigured();
+
+  if (useLive) {
+    const secretKey = process.env.FLUTTERWAVE_SECRET_KEY!;
+    const res = await fetch(
+      `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(String(transactionId))}/verify`,
+      {
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+        },
+      }
+    );
 
     if (!res.ok) {
       throw new Error(`Flutterwave API returned HTTP ${res.status} on verification.`);
@@ -127,22 +151,23 @@ export async function verifyTransactionWithFlutterwave(transactionId: number | s
     return {
       verified: item.status === "successful",
       status: item.status,
-      amount: item.amount,
-      currency: item.currency,
+      amount: Number(item.amount),
+      currency: String(item.currency),
       paymentType,
-      txRef: item.tx_ref,
-      flwRef: item.flw_ref || String(transactionId),
+      txRef: String(item.tx_ref),
+      flwRef: String(item.flw_ref || transactionId),
     };
   }
 
-  // Test mode verification simulation
+  assertNotProductionInMemoryFallback("Flutterwave Verification");
+  // Test mode verification simulation (strictly dev/test only)
   return {
     verified: true,
     status: "successful",
-    amount: 0, // Checked against transaction in store
-    currency: "USD",
+    amount: expectedForTestMode?.amount ?? 0,
+    currency: expectedForTestMode?.currency ?? "USD",
     paymentType: "card",
-    txRef: String(transactionId),
+    txRef: expectedForTestMode?.txRef ?? String(transactionId),
     flwRef: `FLW_TEST_${transactionId}`,
   };
 }

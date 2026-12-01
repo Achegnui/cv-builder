@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateRequest } from "@/lib/supabase/server-auth";
 import { listUserCVVersions, createCVVersion } from "@/lib/supabase/store";
+import { enforceSameOrigin } from "@/lib/security/origin-guard";
 import { CVDataSchema } from "@/lib/schema";
 import { VaultFactSchema } from "@/lib/vault";
 
@@ -27,6 +28,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const csrfError = enforceSameOrigin(req);
+  if (csrfError) return csrfError;
+
   const auth = await authenticateRequest(req);
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized. Please log in to save CVs." }, { status: 401 });
