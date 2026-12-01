@@ -1,6 +1,7 @@
 import React from "react";
 import type { CVData } from "@/lib/schema";
 import type { RegionProfile, UserRegionOverrides } from "@/lib/regions";
+import type { Locale } from "@/lib/i18n";
 
 export type PaperSize = "a4" | "letter";
 export type ColorMode = "accent" | "black";
@@ -28,6 +29,7 @@ export interface TemplateProps {
   style: StyleConfig;
   regionProfile?: RegionProfile;
   userOverrides?: UserRegionOverrides;
+  locale?: Locale;
 }
 
 export interface Template {

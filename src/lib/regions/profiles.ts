@@ -62,6 +62,8 @@ export const REGION_PROFILES: Record<RegionProfileId, RegionProfile> = {
         field: "photo",
         message: "In the US, photos are commonly left off resumes.",
         why: "Most US employers avoid photos to guard against unconscious bias and comply with Equal Employment Opportunity (EEO) practices.",
+        frenchNote:
+          "En France, la photo reste fréquente mais facultative ; au Québec/Canada et aux États-Unis, elle est fortement déconseillée.",
         actionToggle: {
           key: "showPhoto",
           label: "Include photo anyway",
@@ -72,6 +74,8 @@ export const REGION_PROFILES: Record<RegionProfileId, RegionProfile> = {
         field: "dateOfBirth",
         message: "Date of birth and nationality are often omitted on US resumes.",
         why: "Under US labor laws, employers prefer not to receive age, marital status, or nationality upfront to prevent age discrimination or visa assumptions.",
+        frenchNote:
+          "Pour un CV francophone destiné à la France, l'âge ou la mention du permis sont parfois ajoutés mais restent facultatifs ; en Amérique du Nord, omettez-les.",
         actionToggle: {
           key: "showDateOfBirth",
           label: "Include date of birth anyway",
@@ -82,6 +86,8 @@ export const REGION_PROFILES: Record<RegionProfileId, RegionProfile> = {
         field: "paperSize",
         message: "US Letter paper size (8.5 × 11 in) is commonly expected in North America.",
         why: "Printers and scanning hardware in the US and Canada are calibrated for US Letter rather than international A4.",
+        frenchNote:
+          "Le format A4 est la norme en France, en Belgique, en Suisse et en Afrique francophone ; US Letter est utilisé au Canada et aux États-Unis.",
       },
     ],
   },
@@ -433,6 +439,80 @@ export const REGION_PROFILES: Record<RegionProfileId, RegionProfile> = {
         field: "length",
         message: "One-page format: Keep bullets and sections trimmed to fit onto exactly one sheet.",
         why: "Investment banking, consulting, and certain recruiters reject resumes that spill over by a few lines onto page 2.",
+        frenchNote:
+          "En France, un CV d'une page est la norme pour les étudiants et jeunes diplômés ; 2 pages sont acceptées avec plus de 5 ans d'expérience.",
+      },
+    ],
+  },
+
+  scholarship: {
+    id: "scholarship",
+    name: "Scholarship & Masters",
+    subtitle: "Masters, Erasmus, Fulbright, & grant applications",
+    description:
+      "Highlights academic record, grants, research projects, languages, and community impact on A4 paper.",
+    defaultPaperSize: "a4",
+    recommendedPages: 2,
+    photoConvention: "optional",
+    personalDetailsAllowed: {
+      dateOfBirth: false,
+      nationality: true,
+    },
+    sectionOrder: [
+      "summary",
+      "education",
+      "grants",
+      "projects",
+      "publications",
+      "experience",
+      "awards",
+      "skills",
+      "languages",
+      "conferences",
+      "teaching",
+      "certifications",
+    ],
+    sectionLabels: {
+      ...DEFAULT_SECTION_LABELS,
+      summary: "Academic Goals & Motivation",
+      education: "Academic Background",
+      grants: "Scholarships, Grants & Funding",
+      projects: "Research & Capstone Projects",
+      experience: "Relevant Experience & Internships",
+    },
+    dateFormatNote: "YYYY-MM or Month YYYY; state GPA scale explicitly (e.g., 16.5/20 or 3.8/4.0).",
+    warnings: [
+      {
+        id: "scholarship-gpa-scale",
+        field: "length",
+        message: "Always state the full grading scale next to your GPA or average (e.g., 15.8/20 or 3.8/4.0).",
+        why: "International scholarship committees compare applicants from many countries and cannot interpret an unscaled grade.",
+        frenchNote:
+          "Pour les bourses francophones (Campus France, Erasmus, AUF), indiquez votre moyenne sur 20 et votre mention (ex. Mention Bien).",
+      },
+      {
+        id: "scholarship-nationality",
+        field: "nationality",
+        message: "Nationality or country of residence is often requested for scholarship eligibility.",
+        why: "Many Masters and government grants restrict eligibility by citizenship or region. Check the program's rules before including.",
+        frenchNote:
+          "De nombreux programmes de bourses demandent la nationalité pour vérifier l'éligibilité géographique.",
+        actionToggle: {
+          key: "showNationality",
+          label: "Include nationality",
+        },
+      },
+      {
+        id: "scholarship-photo",
+        field: "photo",
+        message: "Photo expectations vary by scholarship program.",
+        why: "European programs (such as Erasmus Mundus) often accept an optional photo, whereas US/UK fellowships typically omit it.",
+        frenchNote:
+          "Facultative pour la plupart des dossiers européens ; déconseillée pour les bourses américaines ou britanniques.",
+        actionToggle: {
+          key: "showPhoto",
+          label: "Include photo",
+        },
       },
     ],
   },

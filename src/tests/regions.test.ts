@@ -14,20 +14,21 @@ import { DEFAULT_STYLE_CONFIG } from "@/lib/templates";
 import { SAMPLE_CV } from "@/lib/schema";
 
 describe("Phase 4: Region & Purpose Profiles", () => {
-  it("provides all 8 required region profiles", () => {
+  it("provides all 9 required region profiles including scholarship", () => {
     const requiredIds: RegionProfileId[] = [
       "us",
       "uk",
       "german",
       "europass",
       "academic",
+      "scholarship",
       "technical",
       "combination",
       "one-page",
     ];
 
     const allProfiles = getAllRegionProfiles();
-    expect(allProfiles.length).toBe(8);
+    expect(allProfiles.length).toBe(9);
 
     for (const id of requiredIds) {
       const profile = getRegionProfile(id);

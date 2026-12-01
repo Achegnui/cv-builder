@@ -4,6 +4,7 @@ import React from "react";
 import type { CVData } from "@/lib/schema";
 import { type StyleConfig, templateRegistry } from "@/lib/templates";
 import type { RegionProfile, UserRegionOverrides } from "@/lib/regions";
+import { useTranslation } from "@/components/i18n/language-context";
 
 interface CVPreviewProps {
   data: CVData;
@@ -20,6 +21,7 @@ export function CVPreview({
   regionProfile,
   userOverrides,
 }: CVPreviewProps) {
+  const { locale } = useTranslation();
   const template = templateRegistry.get(templateId);
   const TemplateComponent = template.component;
 
@@ -31,8 +33,8 @@ export function CVPreview({
 
   return (
     <div className="w-full flex flex-col items-center">
-      {/* Scroll container: allows horizontal scrolling on small screens (360px) while maintaining true paper aspect */}
-      <div className="w-full overflow-x-auto p-2 sm:p-4 bg-neutral-200/70 rounded-lg flex justify-center print:bg-white print:p-0 print:overflow-visible">
+      {/* Scroll container: justify-start on 360px mobile prevents left-edge clipping when scrolling */}
+      <div className="w-full overflow-x-auto p-2 sm:p-4 bg-neutral-200/70 rounded-lg flex justify-start sm:justify-center print:bg-white print:p-0 print:overflow-visible">
         <div
           className={`${paperClass} bg-white shadow-md print:shadow-none print:w-full print:max-w-none transition-all duration-150`}
         >
@@ -41,6 +43,7 @@ export function CVPreview({
             style={style}
             regionProfile={regionProfile}
             userOverrides={userOverrides}
+            locale={locale}
           />
         </div>
       </div>

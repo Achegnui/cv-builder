@@ -6,6 +6,7 @@ export type RegionProfileId =
   | "german"
   | "europass"
   | "academic"
+  | "scholarship"
   | "technical"
   | "combination"
   | "one-page";
@@ -31,6 +32,7 @@ export interface RegionWarning {
   field?: "photo" | "dateOfBirth" | "nationality" | "length" | "paperSize";
   message: string;
   why: string;
+  frenchNote?: string;
   actionToggle?: {
     key: "showPhoto" | "showDateOfBirth" | "showNationality";
     label: string;

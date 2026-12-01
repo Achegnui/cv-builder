@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useForm, FormProvider, type Resolver } from "react-hook-form";
+import { useTranslation } from "@/components/i18n/language-context";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   CVDataSchema,
@@ -42,7 +44,10 @@ import { CVDoctorPanel } from "@/components/cv-doctor/cv-doctor-panel";
 import { VaultPanel } from "@/components/cv-vault/vault-panel";
 import { AIActionProvider } from "@/components/cv-ai/ai-context";
 import { AIToolbar } from "./ai-toolbar";
-import { TailoringModal } from "@/components/cv-tailoring/tailoring-modal";
+const TailoringModal = dynamic(
+  () => import("@/components/cv-tailoring/tailoring-modal").then((m) => m.TailoringModal),
+  { ssr: false }
+);
 import type { TailoredBulletProposal } from "@/lib/tailoring/types";
 import {
   runCVDoctor,
@@ -59,6 +64,7 @@ import {
 import { AuthNav } from "@/components/auth";
 
 export function CVForm() {
+  const { locale } = useTranslation();
   const [isLoaded, setIsLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<"edit" | "preview">("edit");
   const [style, setStyle] = useState<StyleConfig>(DEFAULT_STYLE_CONFIG);
@@ -355,6 +361,7 @@ export function CVForm() {
           style,
           regionProfileId,
           userOverrides,
+          locale,
         }),
       });
 
@@ -564,14 +571,16 @@ export function CVForm() {
           {/* AI Toolbar: Coach Mode, AI Settings, & Job Tailoring */}
           <AIToolbar onOpenTailoring={() => setIsTailoringOpen(true)} />
 
-          {/* Job Tailoring & Gap Report Modal */}
-          <TailoringModal
-            isOpen={isTailoringOpen}
-            onClose={() => setIsTailoringOpen(false)}
-            cvData={liveCVData}
-            vault={vault}
-            onApplyTailoredBullets={handleApplyTailoredBullets}
-          />
+          {/* Job Tailoring & Gap Report Modal (lazy-loaded on open) */}
+          {isTailoringOpen && (
+            <TailoringModal
+              isOpen={isTailoringOpen}
+              onClose={() => setIsTailoringOpen(false)}
+              cvData={liveCVData}
+              vault={vault}
+              onApplyTailoredBullets={handleApplyTailoredBullets}
+            />
+          )}
 
           {/* Form Sections */}
           <form onSubmit={handleSubmit(() => {})} className="space-y-4">

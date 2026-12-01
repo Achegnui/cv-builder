@@ -6,6 +6,8 @@ import { enforceSameOrigin } from "@/lib/security/origin-guard";
 
 const CoachRequestSchema = z.object({
   mode: z.enum(["interview", "outline", "review"]),
+  topic: z.enum(["general", "scholarship_sop"]).optional().default("general"),
+  locale: z.enum(["en", "fr"]).optional().default("en"),
   question: z.string().min(1, "Question is required").max(2000),
   userNotes: z.array(z.string()).optional(),
   userDraft: z.string().optional(),

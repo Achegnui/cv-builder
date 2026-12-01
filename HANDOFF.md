@@ -8,7 +8,7 @@ This file is the memory of the project. Any new chat (or agent) reads it and con
 - Project: CV Builder (see MASTER-PLAN.md)
 - Track: antigravity
 - Date of last update: 2026-12-01
-- Current phase: 8 (Production Hardening complete)
+- Current phase: 9a (Bilingual EN/FR, Scholarship mode, Mobile & Accessibility)
 - Phase status: done
 
 ### 2. Completed
@@ -24,7 +24,8 @@ This file is the memory of the project. Any new chat (or agent) reads it and con
 - [x] Phase 8b: Payments (Flutterwave, watermarks, webhook verification, idempotency, receipts)
 - [x] Phase 8c: Privacy, EU consent notice, Terms of Service draft, zero-log verification
 - [x] Phase 8 Production Hardening: fail-fast production guards, Postgres payments/rate-limits/atomic RPCs, webhook amount/currency/user checks, full RLS + live verification script, client-bundle secret check, CSRF & cookie flags, privacy claim audit
-- [ ] Phase 9: Bilingual, scholarship mode, launch
+- [x] Phase 9a: Bilingual EN/FR i18n, French CV labels & dates, French region notes, Scholarship mode + Coach SOP, 360px mobile, lazy-loaded modals & accessibility
+- [ ] Phase 9b: Landing page, privacy-respecting analytics, deployment prep & launch checklist
 
 Notes on what is done inside the current phase:
 - Published `/privacy` policy in plain language: specifies stored vs. never-collected data (no government IDs, no card numbers), on-demand Claude API usage, zero model training, retention policies, and cascade account deletion.
@@ -37,7 +38,12 @@ Notes on what is done inside the current phase:
 - Hardened `/api/payments/webhook` to verify `verified.txRef`, `verified.currency`, and `verified.amount >= expectedAmount` against `PRICING_PLANS`, and tie fulfillment strictly to `pendingTx.userId`.
 - Added CSRF origin checking (`src/lib/security/origin-guard.ts`) on all mutating routes and standardized `httpOnly`, `sameSite: "lax"`, `secure` (in production) cookie options.
 - Added `scripts/check-bundle-secrets.mjs` (`npm run build:verify`) and `scripts/test-supabase-rls.mjs` for live Supabase RLS/RPC verification.
-- Corrected `/privacy` page wording on Job Tailoring (runs locally on server, not via Claude API) and verified all 147 tests across 14 suites + Next.js build.
+- Added `src/lib/i18n/` (`en`/`fr` dictionaries, `formatCVDate`, `formatDateRange`, `getLocalizedSectionLabels`) and `LanguageProvider`/`LanguageToggle` so dates (`YYYY-MM`), CV section labels, and DOCX exports switch cleanly between English and French.
+- Added `LegalLanguageNotice` on `/privacy` and `/terms` when French is active, explicitly marking French legal translations as `"Needs legal review"` instead of machine-translating.
+- Added `"scholarship"` region profile (`src/lib/regions/profiles.ts`) and `frenchNote` guidance inside region warnings.
+- Extended Coach mode (`src/lib/ai/claude.ts`, `coach-modal.tsx`) with `scholarship_sop` support for Masters/grant Statements of Purpose (interview, outline from user words, draft review — never ghostwriting in EN or FR).
+- Lazy-loaded secondary modals via `next/dynamic` (reducing `/` First Load JS from 311 kB to 171 kB), fixed 360px horizontal scroll/wrapping, and added keyboard focus-visible/dialog accessibility attributes.
+- Added `src/tests/phase9a.test.ts` (11 tests); all 158 tests pass across 15 suites and `npm run build:verify` passes.
 
 ### 3. Decisions (keep each to one line, with the reason)
 | Decision | Reason |
@@ -91,11 +97,11 @@ src/lib/supabase/                    # Multi-tenant storage with Row Level Secur
 - None from Phase 8.
 
 ### 8. Next task (be exact)
-Phase 9: Bilingual (EN/FR), scholarship mode, mobile polish, and launch checklist. Add full French localization, French CV profile notes in region warnings, scholarship-specific CV format/guidance, Coach mode for statements of purpose (outline & review only, no ghostwriting), final 360px mobile audit, and deployment preparation.
+Phase 9b: Landing page explaining the honesty promise and pricing in plain words, privacy-respecting analytics (zero CV content), deployment setup & environment variable guide, and final launch checklist.
 
 ### 9. Last session summary
-- Implemented Phase 8 Production Hardening: fail-fast env guards, Postgres-backed payments/credits/receipts/rate-limits with atomic RPCs, webhook amount/currency/user verification, full RLS policies + `scripts/test-supabase-rls.mjs`, `scripts/check-bundle-secrets.mjs` (`npm run build:verify`), CSRF origin guards + standardized cookie flags, and `/privacy` factual claim audit.
-- All 147 tests passing across 14 test suites (`src/tests/production-hardening.test.ts` added with 11 tests); `npm run build:verify` passed with 0 secrets in 41 client bundle files.
+- Implemented Phase 9a: EN/FR i18n (`src/lib/i18n/`, `LanguageToggle`), French CV section labels & date formatting in preview and `.docx` export, `frenchNote` in region warnings, `"needs legal review"` placeholders on `/privacy` and `/terms`, `"scholarship"` CV profile + Coach `scholarship_sop` mode, 360px mobile & accessibility polish, and `next/dynamic` modal lazy loading (`/` First Load JS reduced from 311 kB to 171 kB).
+- All 158 tests passing across 15 test suites; `npm run build:verify` passed with 0 secrets in 45 client bundle files.
 
 ### 10. Scorecard notes for this track
 - Time spent this phase: ~0.75 hours

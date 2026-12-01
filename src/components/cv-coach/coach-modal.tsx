@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import type { CoachModeType, CoachReviewFeedback } from "@/lib/ai/types";
+import React, { useEffect, useState } from "react";
+import type { CoachModeType, CoachReviewFeedback, CoachTopicType } from "@/lib/ai/types";
+import { useTranslation } from "@/components/i18n/language-context";
 
 interface CoachModalProps {
   isOpen: boolean;
@@ -9,10 +10,36 @@ interface CoachModalProps {
 }
 
 export function CoachModal({ isOpen, onClose }: CoachModalProps) {
+  const { locale, t } = useTranslation();
   const [activeTab, setActiveTab] = useState<CoachModeType>("interview");
+  const [topic, setTopic] = useState<CoachTopicType>("general");
   const [question, setQuestion] = useState(
     "Describe a challenging project you worked on and how you handled unexpected obstacles."
   );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
+  const handleTopicChange = (nextTopic: CoachTopicType) => {
+    setTopic(nextTopic);
+    if (nextTopic === "scholarship_sop") {
+      setQuestion(
+        locale === "fr"
+          ? "Pourquoi souhaitez-vous intégrer ce Master ou obtenir cette bourse, et quel est votre projet après la formation ?"
+          : "Why are you applying to this Masters or scholarship program, and how does your background prepare you for it?"
+      );
+    } else {
+      setQuestion(
+        "Describe a challenging project you worked on and how you handled unexpected obstacles."
+      );
+    }
+  };
 
   // Interview state
   const [interviewHistory, setInterviewHistory] = useState<
@@ -63,6 +90,8 @@ export function CoachModal({ isOpen, onClose }: CoachModalProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "interview",
+          topic,
+          locale,
           question,
           userDraft: userInput,
         }),
@@ -100,6 +129,8 @@ export function CoachModal({ isOpen, onClose }: CoachModalProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "outline",
+          topic,
+          locale,
           question,
           userNotes,
         }),
@@ -132,6 +163,8 @@ export function CoachModal({ isOpen, onClose }: CoachModalProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "review",
+          topic,
+          locale,
           question,
           userDraft: draftText,
         }),
@@ -176,54 +209,97 @@ export function CoachModal({ isOpen, onClose }: CoachModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white rounded-lg shadow-2xl max-w-2xl w-full flex flex-col max-h-[90vh] overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="coach-modal-title"
+    >
+      <div className="bg-white rounded-lg shadow-2xl max-w-2xl w-full flex flex-col max-h-[92vh] overflow-hidden">
         {/* Header */}
-        <div className="p-4 border-b flex items-center justify-between bg-neutral-900 text-white">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🎓</span>
-            <div>
-              <h3 className="font-semibold text-sm sm:text-base">
-                Application Coach Mode
+        <div className="p-3 sm:p-4 border-b flex items-center justify-between bg-neutral-900 text-white gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xl shrink-0" aria-hidden="true">🎓</span>
+            <div className="min-w-0">
+              <h3 id="coach-modal-title" className="font-semibold text-sm sm:text-base truncate">
+                {t.coach.title}
               </h3>
               <p className="text-[11px] text-neutral-300">
-                Interviews, outlines, and reviews your words — never ghostwrites
+                {t.coach.subtitle}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-neutral-400 hover:text-white font-bold px-2 py-1"
+            aria-label="Close coach modal"
+            className="text-neutral-300 hover:text-white font-bold px-2 py-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white shrink-0"
           >
             ✕
           </button>
         </div>
 
-        {/* Employer AI Rules Warning Banner (Rule 8) */}
-        <div className="bg-amber-50 border-b border-amber-200 p-2.5 px-4 text-xs text-amber-900 flex items-center justify-between">
-          <span>
-            ⚠️ <strong>Employer AI Policy Reminder:</strong> Always check each employer&apos;s specific rules regarding AI-assisted writing before submitting application essays.
+        {/* Employer / Committee AI Rules Warning Banner (Rule 8) */}
+        <div className="bg-amber-50 border-b border-amber-200 p-2.5 px-3 sm:px-4 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+          <span className="flex-1 min-w-[200px]">
+            ⚠️ {t.coach.aiRulesBanner}
           </span>
           <button
             type="button"
             onClick={handleTestGhostwritingRefusal}
-            className="text-[11px] font-semibold text-blue-700 underline hover:text-blue-900 shrink-0 ml-2"
+            className="text-[11px] font-semibold text-blue-700 underline hover:text-blue-900 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
           >
             Demo Refusal Guard
           </button>
         </div>
 
-        {/* Question Input */}
-        <div className="p-3 sm:p-4 bg-neutral-50 border-b space-y-1">
-          <label className="block text-[11px] font-semibold text-neutral-600 uppercase tracking-wider">
+        {/* Application Topic Selector + Question Input */}
+        <div className="p-3 sm:p-4 bg-neutral-50 border-b space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold text-neutral-700 uppercase tracking-wider">
+              {t.coach.topicLabel}:
+            </span>
+            <div className="inline-flex flex-wrap rounded-md border border-neutral-300 bg-white p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => handleTopicChange("general")}
+                aria-pressed={topic === "general"}
+                className={`px-2.5 py-1 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  topic === "general"
+                    ? "bg-neutral-900 text-white font-semibold"
+                    : "text-neutral-700 hover:bg-neutral-100"
+                }`}
+              >
+                {t.coach.topicGeneral}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTopicChange("scholarship_sop")}
+                aria-pressed={topic === "scholarship_sop"}
+                className={`px-2.5 py-1 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  topic === "scholarship_sop"
+                    ? "bg-indigo-700 text-white font-semibold"
+                    : "text-neutral-700 hover:bg-neutral-100"
+                }`}
+              >
+                {t.coach.topicScholarshipSop}
+              </button>
+            </div>
+          </div>
+          {topic === "scholarship_sop" && (
+            <p className="text-[11px] text-indigo-900 bg-indigo-50 border border-indigo-200 rounded px-2.5 py-1.5">
+              {t.coach.sopHint}
+            </p>
+          )}
+          <label htmlFor="coach-question-input" className="block text-[11px] font-semibold text-neutral-700 uppercase tracking-wider">
             Application or Interview Question
           </label>
           <input
+            id="coach-question-input"
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            className="w-full text-xs sm:text-sm font-medium rounded border border-neutral-300 p-2 focus:border-blue-500"
+            className="w-full text-xs sm:text-sm font-medium rounded border border-neutral-300 p-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
             placeholder="e.g. Why do you want to join our engineering team?"
           />
         </div>
@@ -233,21 +309,21 @@ export function CoachModal({ isOpen, onClose }: CoachModalProps) {
           <button
             type="button"
             onClick={() => setActiveTab("interview")}
-            className={`flex-1 py-2.5 text-center transition-colors ${
+            className={`flex-1 py-2.5 px-1 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${
               activeTab === "interview"
-                ? "bg-white text-blue-600 border-b-2 border-blue-600"
-                : "text-neutral-600 hover:text-neutral-900"
+                ? "bg-white text-blue-700 border-b-2 border-blue-600"
+                : "text-neutral-700 hover:text-neutral-900"
             }`}
           >
-            1. 🎤 Interview Chat
+            {t.coach.interviewMode}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("outline")}
-            className={`flex-1 py-2.5 text-center transition-colors ${
+            className={`flex-1 py-2.5 px-1 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${
               activeTab === "outline"
-                ? "bg-white text-blue-600 border-b-2 border-blue-600"
-                : "text-neutral-600 hover:text-neutral-900"
+                ? "bg-white text-blue-700 border-b-2 border-blue-600"
+                : "text-neutral-700 hover:text-neutral-900"
             }`}
           >
             2. 📝 Notes & Outline

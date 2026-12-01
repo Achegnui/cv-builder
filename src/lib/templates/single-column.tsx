@@ -1,8 +1,15 @@
 import React from "react";
 import type { TemplateProps } from "./types";
 import type { SectionKey } from "@/lib/regions";
+import { formatCVDate, formatDateRange, getLocalizedSectionLabels } from "@/lib/i18n";
 
-export function SingleColumnTemplate({ data, style, regionProfile, userOverrides }: TemplateProps) {
+export function SingleColumnTemplate({
+  data,
+  style,
+  regionProfile,
+  userOverrides,
+  locale = "en",
+}: TemplateProps) {
   const { profile, summary, experience, education, skillGroups, projects, certifications, awards, languages, publications, grants, teaching, conferences } = data;
   const isBlackOnly = style.colorMode === "black";
   const isCompact = style.spacing === "compact";
@@ -46,20 +53,7 @@ export function SingleColumnTemplate({ data, style, regionProfile, userOverrides
     "conferences",
   ];
 
-  const labels = regionProfile?.sectionLabels || {
-    summary: "Summary",
-    experience: "Experience",
-    education: "Education",
-    skills: "Skills",
-    projects: "Projects",
-    certifications: "Certifications",
-    awards: "Honors & Awards",
-    languages: "Languages",
-    publications: "Publications",
-    grants: "Grants & Funding",
-    teaching: "Teaching Experience",
-    conferences: "Conferences & Talks",
-  };
+  const labels = getLocalizedSectionLabels(regionProfile, locale);
 
   const renderSectionHeader = (title: string) => (
     <h2
@@ -111,7 +105,7 @@ export function SingleColumnTemplate({ data, style, regionProfile, userOverrides
                   {exp.employer && <span className="font-normal text-neutral-700"> — {exp.employer}</span>}
                 </h3>
                 <span className="text-xs text-neutral-500 font-medium">
-                  {exp.startDate} {exp.startDate && "–"} {exp.isCurrent ? "Present" : exp.endDate}
+                  {formatDateRange(exp.startDate, exp.endDate, exp.isCurrent, locale, " – ")}
                 </span>
               </div>
               {exp.location && (
@@ -146,7 +140,10 @@ export function SingleColumnTemplate({ data, style, regionProfile, userOverrides
                   {edu.institution && <span className="font-normal text-neutral-700"> — {edu.institution}</span>}
                 </h3>
                 <span className="text-xs text-neutral-500 font-medium">
-                  {edu.startDate} {edu.startDate && "–"} {edu.isExpected ? `Expected ${edu.endDate}` : edu.endDate}
+                  {formatCVDate(edu.startDate, locale)} {edu.startDate && "–"}{" "}
+                  {edu.isExpected
+                    ? `${locale === "fr" ? "Prévu " : "Expected "}${formatCVDate(edu.endDate, locale)}`
+                    : formatCVDate(edu.endDate, locale)}
                 </span>
               </div>
               {(edu.gpa || edu.degreeClassification) && (
@@ -188,7 +185,7 @@ export function SingleColumnTemplate({ data, style, regionProfile, userOverrides
                 </h3>
                 {(proj.startDate || proj.endDate) && (
                   <span className="text-xs text-neutral-500 font-medium">
-                    {proj.startDate} {proj.startDate && proj.endDate && "–"} {proj.endDate}
+                    {formatDateRange(proj.startDate, proj.endDate, false, locale, " – ")}
                   </span>
                 )}
               </div>
@@ -308,7 +305,7 @@ export function SingleColumnTemplate({ data, style, regionProfile, userOverrides
                 <strong className="font-semibold">{grant.title}</strong> — {grant.funder}
                 {grant.amount && <span> ({grant.currency || "$"} {grant.amount})</span>}
               </span>
-              {grant.startDate && <span className="text-xs text-neutral-500">{grant.startDate}</span>}
+              {grant.startDate && <span className="text-xs text-neutral-500">{formatCVDate(grant.startDate, locale)}</span>}
             </div>
           ))}
         </div>
@@ -328,7 +325,11 @@ export function SingleColumnTemplate({ data, style, regionProfile, userOverrides
                 <span>
                   <strong className="font-semibold">{teach.role}</strong> — {teach.course} ({teach.institution})
                 </span>
-                {teach.startDate && <span className="text-xs text-neutral-500">{teach.startDate} – {teach.endDate}</span>}
+                {teach.startDate && (
+                  <span className="text-xs text-neutral-500">
+                    {formatDateRange(teach.startDate, teach.endDate, false, locale, " – ")}
+                  </span>
+                )}
               </div>
             </div>
           ))}

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import type { RegionProfile, UserRegionOverrides } from "@/lib/regions";
+import { useTranslation } from "@/components/i18n/language-context";
 
 interface WarningsPanelProps {
   profile: RegionProfile;
@@ -15,6 +16,7 @@ export function WarningsPanel({
   onUpdateOverrides,
 }: WarningsPanelProps) {
   const [expandedWhyIds, setExpandedWhyIds] = useState<string[]>([]);
+  const { locale, t } = useTranslation();
 
   // Filter out warnings dismissed by user
   const activeWarnings = profile.warnings.filter(
@@ -126,10 +128,18 @@ export function WarningsPanel({
                 </button>
               </div>
 
+              {/* French / Francophone profile note (always visible in FR mode, or inside Why in EN) */}
+              {warning.frenchNote && (locale === "fr" || isWhyOpen) && (
+                <div className="p-2 bg-blue-50/80 rounded border border-blue-200/70 text-xs text-blue-950 leading-relaxed">
+                  <strong>{t.regions.frenchNoteLabel}: </strong>
+                  {warning.frenchNote}
+                </div>
+              )}
+
               {/* Expandable "Why" explanation */}
               {isWhyOpen && (
                 <div className="p-2 bg-amber-50 rounded border border-amber-200/50 text-xs text-amber-900/90 leading-relaxed mt-1">
-                  <strong>Why: </strong>
+                  <strong>{t.regions.whyLabel}: </strong>
                   {warning.why}
                 </div>
               )}

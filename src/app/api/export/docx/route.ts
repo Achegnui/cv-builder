@@ -41,6 +41,7 @@ const ExportRequestSchema = z.object({
       "german",
       "europass",
       "academic",
+      "scholarship",
       "technical",
       "combination",
       "one-page",
@@ -48,6 +49,7 @@ const ExportRequestSchema = z.object({
     .optional()
     .default("us"),
   userOverrides: UserOverridesSchema,
+  locale: z.enum(["en", "fr"]).optional().default("en"),
 });
 
 export async function POST(request: Request) {
@@ -102,7 +104,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data, style, regionProfileId, userOverrides } = parseResult.data;
+    const { data, style, regionProfileId, userOverrides, locale } = parseResult.data;
     const regionProfile = getRegionProfile(regionProfileId as RegionProfileId);
 
     // Rule 3: Placeholders block export. Unfinished placeholders must be resolved.
@@ -126,7 +128,7 @@ export async function POST(request: Request) {
       style as StyleConfig,
       regionProfile,
       userOverrides as UserRegionOverrides | undefined,
-      { hasWatermark }
+      { hasWatermark, locale }
     );
 
     // Sanitize user name for download filename

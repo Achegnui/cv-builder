@@ -1,13 +1,23 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { useAuth } from "./auth-context";
-import { AuthModal } from "./auth-modal";
-import { SavedCVsModal } from "./saved-cvs-modal";
-import { DeleteAccountModal } from "./delete-account-modal";
-import { PricingModal, ReceiptsModal } from "@/components/payments";
 import type { CVData } from "@/lib/schema";
 import type { VaultFact } from "@/lib/vault";
+
+const AuthModal = dynamic(() => import("./auth-modal").then((m) => m.AuthModal), { ssr: false });
+const SavedCVsModal = dynamic(() => import("./saved-cvs-modal").then((m) => m.SavedCVsModal), { ssr: false });
+const DeleteAccountModal = dynamic(
+  () => import("./delete-account-modal").then((m) => m.DeleteAccountModal),
+  { ssr: false }
+);
+const PricingModal = dynamic(() => import("@/components/payments").then((m) => m.PricingModal), {
+  ssr: false,
+});
+const ReceiptsModal = dynamic(() => import("@/components/payments").then((m) => m.ReceiptsModal), {
+  ssr: false,
+});
 
 interface AuthNavProps {
   currentCVData: CVData;
@@ -54,7 +64,7 @@ export function AuthNav({ currentCVData, currentVault, onLoadCV }: AuthNavProps)
   }
 
   return (
-    <div className="flex items-center gap-2 sm:gap-2.5">
+    <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
       {/* Clean Export Pass Status / Upgrade Button */}
       {entitlement?.isLifetime ? (
         <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-900 border border-amber-300 rounded-md text-[11px] font-bold shadow-xs">

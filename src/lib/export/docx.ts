@@ -13,6 +13,7 @@ import {
 import type { CVData } from "@/lib/schema";
 import type { StyleConfig } from "@/lib/templates";
 import type { RegionProfile, UserRegionOverrides, SectionKey } from "@/lib/regions";
+import { formatCVDate, formatDateRange, getLocalizedSectionLabels, type Locale } from "@/lib/i18n";
 
 /**
  * Generate a native Microsoft Word (.docx) document buffer from CV data, style config,
@@ -33,9 +34,10 @@ export async function generateDocx(
   style: StyleConfig,
   regionProfile?: RegionProfile,
   userOverrides?: UserRegionOverrides,
-  options?: { hasWatermark?: boolean }
+  options?: { hasWatermark?: boolean; locale?: Locale }
 ): Promise<Buffer> {
   const hasWatermark = options?.hasWatermark ?? false;
+  const locale: Locale = options?.locale ?? "en";
   const isBlackOnly = style.colorMode === "black";
   const isCompact = style.spacing === "compact";
 
@@ -107,20 +109,7 @@ export async function generateDocx(
     "conferences",
   ];
 
-  const labels = regionProfile?.sectionLabels || {
-    summary: "Summary",
-    experience: "Experience",
-    education: "Education",
-    skills: "Skills",
-    projects: "Projects",
-    certifications: "Certifications",
-    awards: "Honors & Awards",
-    languages: "Languages",
-    publications: "Publications",
-    grants: "Grants & Funding",
-    teaching: "Teaching Experience",
-    conferences: "Conferences & Talks",
-  };
+  const labels = getLocalizedSectionLabels(regionProfile, locale);
 
   // Helper for section headings with bottom border rule
   const createSectionHeading = (title: string): Paragraph => {
@@ -296,7 +285,7 @@ export async function generateDocx(
     if (!data.experience || data.experience.length === 0) return;
     paragraphs.push(createSectionHeading(labels.experience));
     for (const exp of data.experience) {
-      const dateRange = `${exp.startDate || ""} – ${exp.isCurrent ? "Present" : exp.endDate || ""}`;
+      const dateRange = formatDateRange(exp.startDate, exp.endDate, exp.isCurrent, locale, " – ");
       paragraphs.push(createEntryHeader(exp.title, exp.employer, dateRange));
 
       if (exp.location) {
@@ -338,7 +327,11 @@ export async function generateDocx(
     if (!data.education || data.education.length === 0) return;
     paragraphs.push(createSectionHeading(labels.education));
     for (const edu of data.education) {
-      const dateRange = `${edu.startDate || ""} – ${edu.isExpected ? "Expected " : ""}${edu.endDate || ""}`;
+      const startLabel = formatCVDate(edu.startDate, locale);
+      const endLabel = edu.isExpected
+        ? `${locale === "fr" ? "Prévu " : "Expected "}${formatCVDate(edu.endDate, locale)}`
+        : formatCVDate(edu.endDate, locale);
+      const dateRange = `${startLabel} – ${endLabel}`;
       const degreeFull = edu.field ? `${edu.degree} in ${edu.field}` : edu.degree;
       paragraphs.push(createEntryHeader(degreeFull, edu.institution, dateRange));
 
@@ -388,7 +381,7 @@ export async function generateDocx(
     paragraphs.push(createSectionHeading(labels.projects));
     for (const proj of data.projects) {
       const dateRange = proj.startDate || proj.endDate
-        ? `${proj.startDate || ""} – ${proj.endDate || ""}`
+        ? formatDateRange(proj.startDate, proj.endDate, false, locale, " – ")
         : undefined;
       const stack = proj.techStack?.length ? ` (${proj.techStack.filter(Boolean).join(", ")})` : "";
       paragraphs.push(createEntryHeader(proj.name + stack, undefined, dateRange));
@@ -521,7 +514,13 @@ export async function generateDocx(
     paragraphs.push(createSectionHeading(labels.grants));
     for (const grant of data.grants) {
       const subtitle = `${grant.funder || ""}${grant.amount ? ` (${grant.currency || "$"} ${grant.amount})` : ""}`;
-      paragraphs.push(createEntryHeader(grant.title, subtitle || undefined, grant.startDate || undefined));
+      paragraphs.push(
+        createEntryHeader(
+          grant.title,
+          subtitle || undefined,
+          grant.startDate ? formatCVDate(grant.startDate, locale) : undefined
+        )
+      );
     }
   };
 
@@ -529,7 +528,9 @@ export async function generateDocx(
     if (!data.teaching || data.teaching.length === 0) return;
     paragraphs.push(createSectionHeading(labels.teaching));
     for (const t of data.teaching) {
-      const dateRange = t.startDate ? `${t.startDate} – ${t.endDate || "Present"}` : undefined;
+      const dateRange = t.startDate
+        ? formatDateRange(t.startDate, t.endDate, !t.endDate, locale, " – ")
+        : undefined;
       const subtitle = `${t.course || ""}${t.institution ? ` (${t.institution})` : ""}`;
       paragraphs.push(createEntryHeader(t.role, subtitle || undefined, dateRange));
     }

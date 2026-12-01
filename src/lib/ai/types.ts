@@ -9,6 +9,8 @@ export type AIActionType =
 
 export type CoachModeType = "interview" | "outline" | "review";
 
+export type CoachTopicType = "general" | "scholarship_sop";
+
 export interface HonestyGuardConfig {
   bannedWords: string[];
   avoidEmDashes: boolean;
@@ -60,6 +62,8 @@ export interface AIActionResponse {
 
 export interface CoachRequest {
   mode: CoachModeType;
+  topic?: CoachTopicType;
+  locale?: "en" | "fr";
   question: string;
   userNotes?: string[];
   userDraft?: string;

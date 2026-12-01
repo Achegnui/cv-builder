@@ -1,38 +1,43 @@
+"use client";
+
 import Link from "next/link";
+import { useTranslation } from "@/components/i18n/language-context";
 
 export function Footer() {
+  const { t } = useTranslation();
+
   return (
-    <footer className="no-print mt-auto border-t border-neutral-200 bg-white py-6 text-xs text-neutral-600">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+    <footer className="no-print mt-auto border-t border-neutral-200 bg-white py-6 text-xs text-neutral-700">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <p className="font-semibold text-neutral-800">
-            CV Builder
+          <p className="font-semibold text-neutral-900">
+            {t.app.title}
           </p>
-          <p className="text-neutral-500 mt-0.5">
-            Honest, verifiable, and format-tailored CVs. Zero AI hallucinations.
+          <p className="text-neutral-600 mt-0.5">
+            {t.footer.promise}
           </p>
         </div>
 
-        <nav aria-label="Legal and site navigation" className="flex flex-wrap items-center gap-4 text-xs font-medium">
+        <nav aria-label="Legal and site navigation" className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-medium">
           <Link
             href="/"
-            className="text-neutral-600 hover:text-neutral-900 transition-colors focus:outline-none focus:underline"
+            className="text-neutral-700 hover:text-neutral-950 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 rounded"
           >
-            Builder
+            {t.app.builderLink}
           </Link>
-          <span className="text-neutral-300" aria-hidden="true">•</span>
+          <span className="text-neutral-400" aria-hidden="true">•</span>
           <Link
             href="/privacy"
-            className="text-neutral-600 hover:text-neutral-900 transition-colors focus:outline-none focus:underline"
+            className="text-neutral-700 hover:text-neutral-950 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 rounded"
           >
-            Privacy Policy
+            {t.app.privacyLink}
           </Link>
-          <span className="text-neutral-300" aria-hidden="true">•</span>
+          <span className="text-neutral-400" aria-hidden="true">•</span>
           <Link
             href="/terms"
-            className="text-neutral-600 hover:text-neutral-900 transition-colors focus:outline-none focus:underline"
+            className="text-neutral-700 hover:text-neutral-950 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 rounded"
           >
-            Terms of Service
+            {t.app.termsLink}
           </Link>
         </nav>
       </div>

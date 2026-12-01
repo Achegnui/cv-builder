@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LegalLanguageNotice } from "@/components/i18n/legal-language-notice";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | CV Builder",
@@ -20,6 +21,8 @@ export default function PrivacyPage() {
             ← Back to CV Builder
           </Link>
         </div>
+
+        <LegalLanguageNotice />
 
         {/* Header */}
         <header className="bg-white rounded-xl shadow-sm border border-neutral-200 p-6 sm:p-8 mb-8">

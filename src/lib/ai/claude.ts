@@ -60,6 +60,9 @@ export function isGhostwritingRequest(text: string): boolean {
     /\b(?:give\s+me\s+an?\s+example\s+answer\s+i\s+can\s+use|write\s+the\s+finished\s+essay)\b/i,
     /\b(?:give\s+me\s+a\s+complete\s+answer|provide\s+the\s+final\s+answer)\b/i,
     /\bdraft\s+the\s+full\s+response\s+for\s+me\b/i,
+    /\b(?:write|draft|generate|create|compose)\s+(?:me\s+)?(?:a|an|the|my)?\s*(?:statement\s+of\s+purpose|motivation\s+letter|personal\s+statement|sop)\b/i,
+    /(?:rédige|écris|génère|compose)\s+(?:moi\s+)?(?:ma|mon|la|le|une?)?\s*(?:lettre\s+de\s+motivation|réponse|essai|candidature)/i,
+    /fais-le\s+pour\s+moi/i,
   ];
 
   return ghostwritingPatterns.some((pattern) => pattern.test(sanitized));
@@ -301,13 +304,29 @@ export async function executeCoachRequest(req: CoachRequest): Promise<CoachRespo
     };
   }
 
-  const systemPrompt = `You are a strict, supportive Coach for job applications.
+  const isSop = req.topic === "scholarship_sop";
+  const langInstruction =
+    req.locale === "fr"
+      ? "Respond in clear, natural French."
+      : "Respond in clear, natural English.";
+
+  const systemPrompt = isSop
+    ? `You are a strict, supportive Coach for Masters and scholarship Statements of Purpose (SOP) and motivation answers.
+CRITICAL COACH RULES:
+1. You NEVER write or ghostwrite the SOP, motivation letter, or final paragraphs for the user.
+2. In interview mode, ask ONE clear question at a time about their academic curiosity, concrete projects/research, why this specific program/grant fits, or their post-graduation impact.
+3. In outline mode, organize an SOP structure (Motivation, Academic/Project Evidence, Program Fit, Future Impact) using ONLY the user's provided notes and phrases.
+4. In review mode, evaluate their draft for clarity, length (typical 500-800 word SOP norms), risky/unsubstantiated claims, and unanswered parts (such as missing program fit or goals).
+5. Remind users to check each scholarship committee's rules on AI assistance.
+6. ${langInstruction}`
+    : `You are a strict, supportive Coach for job applications.
 CRITICAL COACH RULES:
 1. You NEVER write or ghostwrite the final application answer for the user.
 2. In interview mode, you ask ONE clear, probing question at a time to uncover their authentic story.
 3. In outline mode, you organize an answer structure using ONLY the user's provided notes and phrases.
 4. In review mode, you evaluate their draft for clarity, length, risky/unsubstantiated claims, and unanswered parts.
-5. Remind users to check employer AI policies.`;
+5. Remind users to check employer AI policies.
+6. ${langInstruction}`;
 
   if (isProductionEnv()) {
     assertProductionAIConfig();
@@ -412,33 +431,94 @@ function generateMockAIResponse(action: string, input: string): string {
 
 function generateMockCoachResponse(req: CoachRequest): CoachResponse {
   assertNotProductionInMemoryFallback("Mock Coach AI");
+  const isSop = req.topic === "scholarship_sop";
+  const isFr = req.locale === "fr";
+
   if (req.mode === "interview") {
+    if (isSop) {
+      return {
+        success: true,
+        mode: "interview",
+        questionResponse: isFr
+          ? `Qu'est-ce qui a déclenché votre intérêt pour ce domaine, et quel projet ou cours précis vous a préparé à ce programme ("${req.question}") ?`
+          : `What specific experience or coursework sparked your interest in this field, and why does this particular Masters or grant ("${req.question}") fit your next step?`,
+      };
+    }
     return {
       success: true,
       mode: "interview",
-      questionResponse: `Can you describe the specific challenge you encountered when starting "${req.question}"?`,
+      questionResponse: isFr
+        ? `Pouvez-vous décrire le défi précis que vous avez rencontré au début de "${req.question}" ?`
+        : `Can you describe the specific challenge you encountered when starting "${req.question}"?`,
     };
   }
   if (req.mode === "outline") {
+    if (isSop) {
+      return {
+        success: true,
+        mode: "outline",
+        outline: isFr
+          ? [
+              "1. Déclic et motivation : " + (req.userNotes?.[0] || "Votre point de départ réel"),
+              "2. Preuves académiques et projets : " + (req.userNotes?.[1] || "Vos réalisations vérifiables"),
+              "3. Adéquation avec le programme : " + (req.userNotes?.[2] || "Pourquoi ce Master ou cette bourse"),
+              "4. Impact futur : " + (req.userNotes?.[3] || "Vos objectifs après la formation"),
+            ]
+          : [
+              "1. Motivation & Spark: " + (req.userNotes?.[0] || "What drew you to this field"),
+              "2. Academic & Project Evidence: " + (req.userNotes?.[1] || "Concrete coursework, research, or results"),
+              "3. Why This Program / Grant: " + (req.userNotes?.[2] || "Specific courses, faculty, or mission fit"),
+              "4. Future Impact: " + (req.userNotes?.[3] || "How you will apply the degree or grant"),
+            ],
+      };
+    }
     return {
       success: true,
       mode: "outline",
-      outline: [
-        "1. Situation: " + (req.userNotes?.[0] || "Initial situation"),
-        "2. Action: " + (req.userNotes?.[1] || "Specific steps implemented"),
-        "3. Result: " + (req.userNotes?.[2] || "Result achieved"),
-      ],
+      outline: isFr
+        ? [
+            "1. Situation : " + (req.userNotes?.[0] || "Contexte initial"),
+            "2. Action : " + (req.userNotes?.[1] || "Actions concrètes menées"),
+            "3. Résultat : " + (req.userNotes?.[2] || "Résultat obtenu"),
+          ]
+        : [
+            "1. Situation: " + (req.userNotes?.[0] || "Initial situation"),
+            "2. Action: " + (req.userNotes?.[1] || "Specific steps implemented"),
+            "3. Result: " + (req.userNotes?.[2] || "Result achieved"),
+          ],
     };
   }
   return {
     success: true,
     mode: "review",
-    review: {
-      clarity: "The progression of actions is clear and directly relates to the question.",
-      length: "Concise and fits well within typical 250-word response limits.",
-      riskyClaims: [],
-      unansweredParts: [],
-      encouragingTakeaway: "Strong structure that clearly highlights your direct involvement.",
-    },
+    review: isSop
+      ? {
+          clarity: isFr
+            ? "Le fil conducteur entre votre parcours et votre projet d'études est clair."
+            : "Your progression from past coursework to your proposed Masters/grant goal is clear.",
+          length: isFr
+            ? "Longueur adaptée aux lettres de motivation académiques (visez 500 à 800 mots)."
+            : "Well-paced for typical 500–800 word scholarship statements of purpose.",
+          riskyClaims: [],
+          unansweredParts: isFr
+            ? ["Précisez quels cours ou laboratoires du programme visé vous attirent le plus."]
+            : ["Consider naming 1–2 specific courses, faculty, or program features that match your goals."],
+          encouragingTakeaway: isFr
+            ? "Bonne base authentique : reliez chaque affirmation à un exemple concret de votre CV."
+            : "Strong, authentic foundation — keep tying each claim back to concrete evidence from your CV.",
+        }
+      : {
+          clarity: isFr
+            ? "La progression de vos actions est claire et répond directement à la question."
+            : "The progression of actions is clear and directly relates to the question.",
+          length: isFr
+            ? "Format concis, adapté aux limites habituelles de 250 mots."
+            : "Concise and fits well within typical 250-word response limits.",
+          riskyClaims: [],
+          unansweredParts: [],
+          encouragingTakeaway: isFr
+            ? "Structure solide qui met bien en avant votre contribution personnelle."
+            : "Strong structure that clearly highlights your direct involvement.",
+        },
   };
 }

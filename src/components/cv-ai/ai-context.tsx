@@ -1,12 +1,17 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
+import dynamic from "next/dynamic";
 import type { HonestyGuardConfig, GuardViolation, AIActionResponse } from "@/lib/ai/types";
 import { DEFAULT_GUARD_CONFIG } from "@/lib/ai/guard";
 import type { VaultFact } from "@/lib/vault";
 import { AIReviewModal } from "./ai-review-modal";
 import { AISettingsModal } from "./ai-settings-modal";
-import { CoachModal } from "@/components/cv-coach/coach-modal";
+
+const CoachModal = dynamic(
+  () => import("@/components/cv-coach/coach-modal").then((m) => m.CoachModal),
+  { ssr: false }
+);
 
 interface AIContextType {
   config: HonestyGuardConfig;
@@ -199,11 +204,13 @@ export function AIActionProvider({ children }: { children: React.ReactNode }) {
         onSaveConfig={updateConfig}
       />
 
-      {/* Coach Modal */}
-      <CoachModal
-        isOpen={isCoachOpen}
-        onClose={() => setIsCoachOpen(false)}
-      />
+      {/* Coach Modal (lazy-loaded on first open) */}
+      {isCoachOpen && (
+        <CoachModal
+          isOpen={isCoachOpen}
+          onClose={() => setIsCoachOpen(false)}
+        />
+      )}
     </AIContext.Provider>
   );
 }
